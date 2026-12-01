@@ -90,7 +90,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ApiError("We couldn't reach the MarketPulse server. Check your connection.", 0, "network");
+    throw new ApiError(
+      "We couldn't reach MarketPulse — the server may be waking up. Try again in a moment.",
+      0,
+      "network",
+    );
   }
   if (!response.ok) {
     let message = FALLBACK_MESSAGE;
