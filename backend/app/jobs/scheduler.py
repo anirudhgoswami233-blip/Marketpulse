@@ -41,6 +41,17 @@ def build_scheduler(container: Container) -> AsyncIOScheduler:
         max_instances=1,
         coalesce=True,
     )
+    # Price & signal alerts: evaluate every 15 minutes (prices come from the quote cache at background
+    # priority; signal alerts read stored signals). Fires are edge-triggered, so this never spams.
+    scheduler.add_job(
+        run_exclusive,
+        "interval",
+        minutes=15,
+        args=[container, "alerts"],
+        id="alerts",
+        max_instances=1,
+        coalesce=True,
+    )
     # Screener fundamentals (daily) and universe signals. No run at startup, for the same reason as forex
     # below: the first /screener request starts it instead.
     scheduler.add_job(

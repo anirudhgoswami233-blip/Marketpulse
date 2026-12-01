@@ -288,6 +288,29 @@ export interface Watchlist {
   symbols: SymbolInfo[];
 }
 
+export type AlertKind = "price_above" | "price_below" | "signal_bullish" | "signal_bearish";
+
+export interface Alert {
+  id: number;
+  symbol: string;
+  display_symbol: string;
+  description: string;
+  kind: AlertKind;
+  threshold: DecimalString | null;
+  active: boolean;
+  armed: boolean;
+  last_fired_at: IsoDateTime | null;
+  created_at: IsoDateTime;
+}
+
+export interface AlertEvent {
+  id: number;
+  symbol: string;
+  kind: AlertKind;
+  message: string;
+  created_at: IsoDateTime;
+}
+
 export interface WatchlistNewsItem {
   symbol: string;
   display_symbol: string;

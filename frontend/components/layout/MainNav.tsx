@@ -21,6 +21,7 @@ export const NAV_GROUPS: { label: string; links: { href: string; label: string }
     links: [
       { href: "/watchlists", label: "Watchlists" },
       { href: "/portfolio", label: "Portfolio" },
+      { href: "/alerts", label: "Alerts" },
       { href: "/brief", label: "Brief" },
       { href: "/signals", label: "Signals" },
     ],

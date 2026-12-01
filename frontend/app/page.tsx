@@ -31,7 +31,21 @@ async function Overview() {
   await connection();
   const result = toSettled(await cachedOverview());
   if (result.error) {
-    return <ErrorState message={result.error.message} retryable={result.error.retryable} />;
+    // A connection failure here usually means the data server is waking, not that markets are broken —
+    // say so calmly instead of surfacing a raw "check your connection" alert on the landing page.
+    const waking = result.error.code === "network";
+    return (
+      <Card title="Markets">
+        <ErrorState
+          message={
+            waking
+              ? "Live market data is warming up — the data server may be waking. This usually clears in a few seconds."
+              : result.error.message
+          }
+          retryable={result.error.retryable}
+        />
+      </Card>
+    );
   }
   const overview = result.data;
 

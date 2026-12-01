@@ -84,15 +84,18 @@ export function CompanyProfileCard({ profile }: { profile: CompanyProfile }) {
   );
 }
 
-/** Event type badge; emphasised wording for high-impact news so it reads without relying on colour. */
+/** Event type on every item so the classification is always legible; unremarkable news stays quiet, real
+ *  categories and high-impact items get a badge (emphasised wording so it reads without relying on colour). */
 function ImpactBadge({ impact }: { impact: NewsImpact }) {
-  if (impact.category === "other" && impact.materiality === "low") return null;
+  const high = impact.materiality === "high";
+  const label = impact.category === "other" ? "General" : impact.category_label;
+  if (impact.category === "other" && !high) {
+    return <span className="text-muted">{label}</span>;
+  }
   return (
     <span className="badge">
-      {impact.category_label}
-      {impact.materiality === "high" && (
-        <span className="uppercase tracking-wide"> · High impact</span>
-      )}
+      {label}
+      {high && <span className="uppercase tracking-wide"> · High impact</span>}
     </span>
   );
 }
