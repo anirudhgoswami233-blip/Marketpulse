@@ -271,6 +271,7 @@ export interface User {
   base_currency: string;
   brief_time: string;
   brief_email_enabled: boolean;
+  alert_email_enabled: boolean;
   created_at: IsoDateTime;
 }
 

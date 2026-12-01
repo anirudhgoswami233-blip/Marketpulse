@@ -25,6 +25,7 @@ class UserOut(BaseModel):
     base_currency: str
     brief_time: time
     brief_email_enabled: bool
+    alert_email_enabled: bool
     created_at: datetime
 
 
@@ -33,6 +34,7 @@ class UserUpdate(BaseModel):
     timezone: str | None = Field(default=None, max_length=64)
     brief_time: time | None = None
     brief_email_enabled: bool | None = None
+    alert_email_enabled: bool | None = None
 
 
 class TokenOut(BaseModel):

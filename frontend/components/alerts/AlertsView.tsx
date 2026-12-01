@@ -7,7 +7,7 @@ import { ErrorState, LocalTime } from "@/components/ui/status";
 import { toApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { Alert, AlertEvent, AlertKind } from "@/types/api";
+import type { Alert, AlertEvent, AlertKind, User } from "@/types/api";
 
 const KIND_LABEL: Record<AlertKind, string> = {
   price_above: "Price rises above",
@@ -23,7 +23,7 @@ function describe(a: Alert): string {
 }
 
 export function AlertsView() {
-  const { authRequest } = useAuth();
+  const { authRequest, user, updateUser } = useAuth();
   const { state, reload } = useAuthedQuery<Alert[]>("/api/v1/alerts");
   const events = useAuthedQuery<AlertEvent[]>("/api/v1/alerts/events");
 
@@ -63,6 +63,20 @@ export function AlertsView() {
     try {
       await authRequest(`/api/v1/alerts/${id}`, { method: "DELETE" });
       reload();
+    } catch (err) {
+      setError(toApiError(err).message);
+    }
+  };
+
+  const toggleEmail = async (enabled: boolean) => {
+    setError(null);
+    try {
+      updateUser(
+        await authRequest<User>("/api/v1/auth/me", {
+          method: "PATCH",
+          json: { alert_email_enabled: enabled },
+        }),
+      );
     } catch (err) {
       setError(toApiError(err).message);
     }
@@ -122,6 +136,23 @@ export function AlertsView() {
               crossing. Educational information, not financial advice.
             </p>
           </form>
+          {user && (
+            <label className="mt-2 flex items-start gap-2 border-t border-border pt-2 text-[13px]">
+              <input
+                type="checkbox"
+                checked={user.alert_email_enabled}
+                onChange={(e) => void toggleEmail(e.target.checked)}
+                className="mt-0.5"
+                aria-label="Email me when alerts trigger"
+              />
+              <span className="text-secondary">
+                Email me when alerts trigger
+                <span className="block text-2xs text-muted">
+                  Sent only if this server has email configured. One unsubscribe stops all MarketPulse emails.
+                </span>
+              </span>
+            </label>
+          )}
         </Card>
 
         <Card title="Your alerts" flush>

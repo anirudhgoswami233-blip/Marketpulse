@@ -112,5 +112,7 @@ async def update_me(body: UserUpdate, user: CurrentUser, session: SessionDep) ->
         user.brief_time = body.brief_time.replace(second=0, microsecond=0, tzinfo=None)
     if body.brief_email_enabled is not None:
         user.brief_email_enabled = body.brief_email_enabled
+    if body.alert_email_enabled is not None:
+        user.alert_email_enabled = body.alert_email_enabled
     await session.commit()
     return to_user_out(user)

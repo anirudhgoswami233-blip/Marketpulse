@@ -22,6 +22,7 @@ class User(Base):
     # Daily Brief settings (used in Phase 4); local time in the user's timezone.
     brief_time: Mapped[time] = mapped_column(Time, default=time(7, 30))
     brief_email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    alert_email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     base_currency: Mapped[str] = mapped_column(String(8), default="USD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
