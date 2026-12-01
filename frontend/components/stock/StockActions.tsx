@@ -8,7 +8,7 @@ import { toApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatMoney, formatNumber, formatPrice } from "@/lib/format";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { OrderSide, SymbolInfo, Trade, Watchlist } from "@/types/api";
+import type { Alert, AlertKind, OrderSide, SymbolInfo, Trade, Watchlist } from "@/types/api";
 
 const QUANTITY_PATTERN = /^\d+(\.\d{1,6})?$/;
 
@@ -42,6 +42,7 @@ export function StockActions({ info, price, currency }: { info: SymbolInfo; pric
             </p>
           )
         )}
+        <AlertPanel info={info} />
       </div>
       {info.price_note && <NoPriceNote note={info.price_note} />}
     </div>
@@ -119,6 +120,120 @@ function AddToWatchlist({ info }: { info: SymbolInfo }) {
         </p>
       )}
     </div>
+  );
+}
+
+const ALERT_KINDS: { value: AlertKind; label: string; price: boolean; usOnly: boolean }[] = [
+  { value: "price_above", label: "Price rises above", price: true, usOnly: false },
+  { value: "price_below", label: "Price falls below", price: true, usOnly: false },
+  { value: "signal_bullish", label: "Signal turns Bullish", price: false, usOnly: true },
+  { value: "signal_bearish", label: "Signal turns Bearish", price: false, usOnly: true },
+];
+
+/** Inline "Set alert" for the current symbol: only offers the alert kinds this symbol supports. */
+function AlertPanel({ info }: { info: SymbolInfo }) {
+  const { authRequest } = useAuth();
+  const [open, setOpen] = useState(false);
+  const kinds = ALERT_KINDS.filter((k) => (k.price ? info.price_available : info.exchange === "US"));
+  const [kind, setKind] = useState<AlertKind>(kinds[0]?.value ?? "price_above");
+  const [threshold, setThreshold] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  if (kinds.length === 0) return null;
+  const isPrice = ALERT_KINDS.find((k) => k.value === kind)?.price ?? false;
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="btn">
+        Set alert
+      </button>
+    );
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      await authRequest<Alert>("/api/v1/alerts", {
+        method: "POST",
+        json: { symbol: info.symbol, kind, threshold: isPrice && threshold ? threshold : null },
+      });
+      setMessage({ tone: "ok", text: "Alert set." });
+      setThreshold("");
+    } catch (err) {
+      setMessage({ tone: "error", text: toApiError(err).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label={`Set an alert for ${info.display_symbol}`}
+      className="w-full max-w-sm rounded-md border border-border bg-surface p-3"
+    >
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="section-label">Alert · {info.display_symbol}</h2>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="text-xs text-secondary hover:text-primary"
+        >
+          Close
+        </button>
+      </div>
+      <form onSubmit={submit} className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as AlertKind)}
+            aria-label="Alert type"
+            className="input w-auto text-xs"
+          >
+            {kinds.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          {isPrice && (
+            <input
+              type="number"
+              step="any"
+              min="0"
+              value={threshold}
+              onChange={(event) => setThreshold(event.target.value)}
+              placeholder="Price"
+              aria-label="Threshold price"
+              required
+              className="input w-24 text-xs"
+            />
+          )}
+          <button type="submit" disabled={busy} className="btn btn-primary">
+            {busy ? "Setting…" : "Set"}
+          </button>
+        </div>
+        {message && (
+          <p
+            role={message.tone === "error" ? "alert" : "status"}
+            className={`text-xs ${message.tone === "ok" ? "text-up" : "text-down"}`}
+          >
+            {message.text}
+            {message.tone === "ok" && (
+              <>
+                {" "}
+                <Link href="/alerts" className="text-accent hover:underline">
+                  Manage alerts
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+        <p className="text-2xs text-muted">We check about every 15 minutes. Not financial advice.</p>
+      </form>
+    </section>
   );
 }
 
