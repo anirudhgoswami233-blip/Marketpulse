@@ -65,12 +65,14 @@ async def unsubscribe(token: TokenParam, container: ContainerDep, session: Sessi
     except InvalidToken:
         return _invalid()
     user = await session.get(User, user_id)
-    # An account that no longer exists has nothing left to email: report success either way.
-    if user is not None and user.brief_email_enabled:
+    # One unsubscribe stops every MarketPulse email (brief and alerts), as the link promises. An account
+    # that no longer exists has nothing left to email: report success either way.
+    if user is not None and (user.brief_email_enabled or user.alert_email_enabled):
         user.brief_email_enabled = False
+        user.alert_email_enabled = False
         await session.commit()
     return _page(
         "You're unsubscribed",
-        "<p>We won't send you the Daily Market Brief by email any more. You can turn it back on any time "
-        "under <strong>Brief &rarr; Brief settings</strong>.</p>",
+        "<p>We won't send you MarketPulse emails (the Daily Market Brief or alerts) any more. You can turn "
+        "them back on any time under <strong>Brief settings</strong> or <strong>Alerts</strong>.</p>",
     )

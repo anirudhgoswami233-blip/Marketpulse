@@ -13,6 +13,7 @@ export const USER: User = {
   base_currency: "USD",
   brief_time: "07:30:00",
   brief_email_enabled: false,
+  alert_email_enabled: false,
   created_at: "2026-10-19T10:00:00Z",
 };
 

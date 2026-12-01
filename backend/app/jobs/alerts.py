@@ -70,8 +70,8 @@ async def _gather_prices(
 
 
 async def _deliver(container: Container, session: AsyncSession, fired: list[FiredAlert]) -> None:
-    """Email each user their fired alerts, reusing the brief's email opt-in and unsubscribe. No-op when SMTP
-    isn't configured; the in-app feed always has the events."""
+    """Email each user who opted in (`alert_email_enabled`) their fired alerts. No-op when SMTP isn't
+    configured; the in-app feed always has the events."""
     if not email_configured(container.settings):
         return
     by_user: dict[int, list[FiredAlert]] = defaultdict(list)
@@ -80,7 +80,7 @@ async def _deliver(container: Container, session: AsyncSession, fired: list[Fire
     emailed_ids: list[int] = []
     for user_id, items in by_user.items():
         user = await session.get(User, user_id)
-        if user is None or not user.brief_email_enabled:
+        if user is None or not user.alert_email_enabled:
             continue
         body = "Your MarketPulse alerts triggered:\n\n" + "\n".join(f"- {i.message}" for i in items)
         sent = await send_email(
