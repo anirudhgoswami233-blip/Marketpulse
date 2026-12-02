@@ -83,12 +83,12 @@ _PATTERNS: tuple[tuple[NewsCategory, tuple[str, ...]], ...] = (
         (
             "acquire",
             "acquires",
+            "acquiring",
             "acquisition",
             "merger",
             "merges",
             "buyout",
             "takeover",
-            "to buy",
             "stake",
             "spin off",
             "spinoff",
@@ -169,16 +169,49 @@ _PATTERNS: tuple[tuple[NewsCategory, tuple[str, ...]], ...] = (
     ),
 )
 
+# Base materiality when only a *weak* keyword matched (a mention, not a confirmed event). HIGH is reserved
+# for a strong-signal keyword (below) or a confirmed price reaction, so a passing mention of "revenue" or
+# "stake" reads MEDIUM, not "HIGH IMPACT".
 _BASE_MATERIALITY: dict[NewsCategory, Materiality] = {
-    NewsCategory.EARNINGS: Materiality.HIGH,
-    NewsCategory.GUIDANCE: Materiality.HIGH,
-    NewsCategory.MA: Materiality.HIGH,
+    NewsCategory.EARNINGS: Materiality.MEDIUM,
+    NewsCategory.GUIDANCE: Materiality.MEDIUM,
+    NewsCategory.MA: Materiality.MEDIUM,
     NewsCategory.RATING_CHANGE: Materiality.MEDIUM,
     NewsCategory.LEGAL_REG: Materiality.MEDIUM,
     NewsCategory.PRODUCT: Materiality.LOW,
     NewsCategory.MACRO: Materiality.LOW,
     NewsCategory.OTHER: Materiality.LOW,
 }
+
+# Event-grade keywords that name an actual event (not a passing mention) and so earn HIGH on their own.
+# Every entry must also appear in _PATTERNS, so it can be a matched keyword.
+_STRONG_SIGNALS = frozenset(
+    {
+        "beats estimates",
+        "misses estimates",
+        "tops estimates",
+        "quarterly results",
+        "quarterly profit",
+        "profit warning",
+        "raises full-year",
+        "cuts full-year",
+        "lowers outlook",
+        "raises outlook",
+        "acquire",
+        "acquires",
+        "acquiring",
+        "acquisition",
+        "merger",
+        "merges",
+        "buyout",
+        "takeover",
+        "fraud",
+        "lawsuit",
+        "antitrust",
+        "recall",
+        "subpoena",
+    }
+)
 
 # A confirmed next-session move of at least this magnitude (%) bumps materiality up one level: the market
 # treated the headline as material, whatever the keywords said.
@@ -210,8 +243,11 @@ def bumped_materiality(base: Materiality, price_change_pct: Decimal | None) -> M
     return base
 
 
-def classify(headline: str, summary: str = "", *, price_change_pct: Decimal | None = None) -> NewsImpact:
-    text = f"{headline} {summary}".lower()
+def classify(headline: str, *, price_change_pct: Decimal | None = None) -> NewsImpact:
+    """Classify on the headline alone — the headline is the event, while provider summaries are noisy
+    boilerplate that pull in tangential keywords. A strong-signal keyword (a real event) earns HIGH; a bare
+    mention stays at the category's base; a confirmed price move can still bump it up."""
+    text = headline.lower()
     category = NewsCategory.OTHER
     matched: tuple[str, ...] = ()
     for cat, rules in _RULES:
@@ -219,7 +255,8 @@ def classify(headline: str, summary: str = "", *, price_change_pct: Decimal | No
         if hits:
             category, matched = cat, hits
             break
-    materiality = bumped_materiality(_BASE_MATERIALITY[category], price_change_pct)
+    base = Materiality.HIGH if any(kw in _STRONG_SIGNALS for kw in matched) else _BASE_MATERIALITY[category]
+    materiality = bumped_materiality(base, price_change_pct)
     return NewsImpact(
         category=category, materiality=materiality, tone=headline_tone(headline), matched=matched
     )

@@ -4,9 +4,10 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.cache import MemoryCache
+from app.providers.base import NewsItem
 from app.services import auth_service, news_digest_service, symbol_directory, watchlist_service
 from tests.api_helpers import make_settings
-from tests.fakes import FakeProvider, news_item
+from tests.fakes import FakeProvider
 from tests.services.test_search_and_quotes import rec
 
 SETTINGS = make_settings()
@@ -30,12 +31,27 @@ async def user_with_watchlist(session_factory: async_sessionmaker[AsyncSession])
         return user.id
 
 
+def _tagged(headline: str, i: int) -> NewsItem:
+    # related_symbols tags both watched symbols, so each headline is relevant to AAPL and MSFT.
+    return NewsItem(
+        id=str(i),
+        headline=headline,
+        summary="",
+        source="s",
+        url=f"https://example.test/{i}",
+        image_url=None,
+        published_at=NOW,
+        category=None,
+        related_symbols=["AAPL", "MSFT"],
+    )
+
+
 def _provider() -> FakeProvider:
     provider = FakeProvider()
     provider.news = [
-        news_item("Apple names new head of design", 0),  # other -> low (excluded)
-        news_item("Company beats estimates on record revenue", 1),  # earnings -> high
-        news_item("Analysts upgrade the stock, raise price target", 2),  # rating -> medium
+        _tagged("Apple names new head of design", 0),  # other -> low (excluded)
+        _tagged("Company beats estimates on record revenue", 1),  # earnings -> high
+        _tagged("Analysts upgrade the stock, raise price target", 2),  # rating -> medium
     ]
     return provider
 
