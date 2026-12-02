@@ -8,6 +8,7 @@ news adds no new provider call beyond the existing news fetch.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -64,7 +65,7 @@ def _classify(
 ) -> NewsItemOut:
     reaction: NextSessionMove | None = next_session_move(bars, item.published_at.date()) if bars else None
     move = reaction.move_pct if reaction else None
-    impact = news_impact.classify(item.headline, item.summary, price_change_pct=move)
+    impact = news_impact.classify(item.headline, price_change_pct=move)
 
     if llm_class is not None:
         category = NewsCategory(llm_class.category)
@@ -149,15 +150,56 @@ def sort_highlights(highlights: Sequence[NewsHighlight]) -> list[NewsHighlight]:
     return sorted(highlights, key=_rank, reverse=True)
 
 
+_NAME_SUFFIXES = frozenset(
+    {
+        "inc",
+        "corp",
+        "corporation",
+        "co",
+        "ltd",
+        "plc",
+        "sa",
+        "nv",
+        "ag",
+        "group",
+        "holdings",
+        "the",
+        "company",
+    }
+)
+
+
+def _lead_token(description: str) -> str:
+    """The company's lead name word, lower-cased: 'NVIDIA CORP' -> 'nvidia', 'APPLE INC.' -> 'apple'."""
+    for word in re.split(r"[^a-z0-9]+", description.lower()):
+        if word and word not in _NAME_SUFFIXES and len(word) >= 3:
+            return word
+    return ""
+
+
+def references_symbol(symbol: Symbol, item: NewsItem) -> bool:
+    """Whether a headline is actually about this symbol — so the digest and brief show 'news that moved YOUR
+    stocks', not a provider's tangential cross-posts. Uses the structured related-symbols tags when present,
+    otherwise the ticker or the company's lead name in the headline."""
+    if item.related_symbols:
+        return symbol.symbol in item.related_symbols
+    headline = item.headline.lower()
+    if re.search(rf"\b{re.escape(symbol.symbol.lower())}\b", headline):
+        return True
+    lead = _lead_token(symbol.description)
+    return bool(lead) and lead in headline
+
+
 def material_headlines(symbol: Symbol, items: Sequence[NewsItem]) -> list[NewsHighlight]:
-    """Every HIGH/MEDIUM headline for a symbol, most material and newest first. Pure, no I/O."""
-    return sort_highlights(
-        [
-            _highlight(symbol, item, impact)
-            for item in items
-            if (impact := news_impact.classify(item.headline, item.summary)).materiality in MATERIAL_LEVELS
-        ]
-    )
+    """Every HIGH/MEDIUM headline that is actually about this symbol, most material and newest first. Pure."""
+    out: list[NewsHighlight] = []
+    for item in items:
+        if not references_symbol(symbol, item):
+            continue
+        impact = news_impact.classify(item.headline)
+        if impact.materiality in MATERIAL_LEVELS:
+            out.append(_highlight(symbol, item, impact))
+    return sort_highlights(out)
 
 
 def pick_highlight(symbol: Symbol, items: Sequence[NewsItem]) -> NewsHighlight | None:

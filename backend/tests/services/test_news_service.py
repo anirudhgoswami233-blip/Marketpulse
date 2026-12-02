@@ -38,15 +38,55 @@ def test_pick_highlight_prefers_high_materiality_over_medium() -> None:
 
 
 def test_pick_highlight_newest_breaks_ties() -> None:
-    older = _news("Apple beats estimates", datetime(2026, 10, 14, tzinfo=UTC), 0)
-    newer = _news("Apple quarterly revenue tops forecast", datetime(2026, 10, 16, tzinfo=UTC), 1)
+    older = _news("Apple beats estimates", datetime(2026, 10, 14, tzinfo=UTC), 0)  # high
+    newer = _news("Apple tops estimates for the quarter", datetime(2026, 10, 16, tzinfo=UTC), 1)  # high
     h = news_service.pick_highlight(_symbol(), [older, newer])
-    assert h is not None and h.headline == "Apple quarterly revenue tops forecast"
+    assert h is not None and h.headline == "Apple tops estimates for the quarter"
 
 
 def test_pick_highlight_none_when_only_low_materiality() -> None:
     items = [_news("Apple names new head of design", datetime(2026, 10, 15, tzinfo=UTC), 0)]
     assert news_service.pick_highlight(_symbol(), items) is None
+
+
+def test_pick_highlight_ignores_news_that_does_not_mention_the_symbol() -> None:
+    # A symbol's provider feed can carry tangential cross-posts; a material headline about *another* company
+    # must not surface as this symbol's news.
+    t = datetime(2026, 10, 15, tzinfo=UTC)
+    items = [_news("Broadcom announces acquisition of a rival chipmaker", t, 0)]  # material M&A, but AVGO
+    assert news_service.pick_highlight(_symbol(), items) is None
+
+
+def test_references_symbol_prefers_related_tags_then_headline() -> None:
+    t = datetime(2026, 10, 15, tzinfo=UTC)
+    aapl = _symbol()
+    tagged = NewsItem(
+        id="0",
+        headline="Chipmaker earnings beat sends shares soaring",
+        summary="",
+        source="s",
+        url="u",
+        image_url=None,
+        published_at=t,
+        category=None,
+        related_symbols=["AAPL"],
+    )
+    other = NewsItem(
+        id="1",
+        headline="Chipmaker earnings beat sends shares soaring",
+        summary="",
+        source="s",
+        url="u",
+        image_url=None,
+        published_at=t,
+        category=None,
+        related_symbols=["AVGO"],
+    )
+    assert news_service.references_symbol(aapl, tagged) is True  # related tag names it
+    assert news_service.references_symbol(aapl, other) is False  # tagged to another company only
+    # No tags: fall back to the company name in the headline.
+    assert news_service.references_symbol(aapl, _news("Apple earnings beat expectations", t)) is True
+    assert news_service.references_symbol(aapl, _news("Microsoft earnings beat expectations", t)) is False
 
 
 async def test_top_material_headline_skips_non_us() -> None:

@@ -29,10 +29,35 @@ def test_earnings_wins_over_rating_when_both_present() -> None:
     assert "beats estimates" in impact.matched
 
 
-def test_base_materiality_by_category() -> None:
-    assert classify("Acme reports Q3 earnings").materiality is Materiality.HIGH
+def test_strong_signal_earns_high_but_a_mention_stays_medium() -> None:
+    # An actual event ("beats estimates", "acquisition") reads HIGH...
+    assert classify("Acme beats estimates for Q3").materiality is Materiality.HIGH
+    assert classify("Globex announces acquisition of Initech").materiality is Materiality.HIGH
+    # ...but a passing mention ("earnings", "stake") stays MEDIUM, not HIGH.
+    assert classify("Acme reports Q3 earnings next week").materiality is Materiality.MEDIUM
+    assert classify("Investor builds a stake in Acme").materiality is Materiality.MEDIUM
     assert classify("Analysts downgrade Acme").materiality is Materiality.MEDIUM
     assert classify("Acme launches new website").materiality is Materiality.LOW
+
+
+def test_generic_buy_headlines_are_not_m_and_a() -> None:
+    # Regression: "to buy" used to over-match M&A (and read HIGH IMPACT) on list/opinion headlines.
+    assert classify("Which Is the Better Recent IPO to Buy?").category is NewsCategory.OTHER
+    assert (
+        classify('Ranking the Best "Magnificent Seven" Stocks to Buy for 2027').category is NewsCategory.OTHER
+    )
+
+
+def test_real_acquisition_headline_reads_high() -> None:
+    impact = classify("Trump Admin Is Reportedly Considering Acquiring a Stake in Nvidia")
+    assert impact.category is NewsCategory.MA
+    assert impact.materiality is Materiality.HIGH
+    assert "acquiring" in impact.matched
+
+
+def test_classifies_on_the_headline_not_the_summary() -> None:
+    # The summary is ignored, so a boilerplate summary mentioning "revenue" can't mislabel a non-event.
+    assert classify("Apple names new retail chief").category is NewsCategory.OTHER
 
 
 def test_large_move_bumps_materiality_up_one_level() -> None:
@@ -40,8 +65,10 @@ def test_large_move_bumps_materiality_up_one_level() -> None:
     assert classify("Acme unveils new app", price_change_pct=Decimal("8")).materiality is Materiality.MEDIUM
     # Below the threshold it stays put.
     assert classify("Acme unveils new app", price_change_pct=Decimal("2")).materiality is Materiality.LOW
-    # High can't bump past High.
-    assert classify("Acme Q3 earnings", price_change_pct=Decimal("-30")).materiality is Materiality.HIGH
+    # A mention (Medium) plus a big confirmed move reaches High.
+    assert (
+        classify("Acme reports Q3 earnings", price_change_pct=Decimal("-30")).materiality is Materiality.HIGH
+    )
 
 
 def test_tone_comes_from_headline_words() -> None:

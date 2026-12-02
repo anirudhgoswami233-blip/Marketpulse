@@ -74,9 +74,13 @@ Update this section if commands change.
 - Stock-page extras are free-tier Finnhub: `/stock/recommendation`, `/stock/earnings`, `/stock/peers` (24h
   cache). `/stock/price-target` is premium (not used).
 - **News impact & reaction** (`signals/news_impact.py`, `signals/reactions.py`, `services/news_service.py`):
-  each company-news headline is classified into an event category + materiality (pure keyword match, like
-  `sentiment.py` — descriptive labels only, never buy/sell) and tagged with the stock's own first-session
-  move after the headline, computed from stored daily bars (no extra provider call). Reactions are
+  each company-news headline is classified into an event category + materiality (pure keyword match on the
+  **headline only** — summaries are noisy — descriptive labels only, never buy/sell) and tagged with the
+  stock's own first-session move after the headline, computed from stored daily bars (no extra provider
+  call). HIGH materiality is reserved for a strong-signal keyword (`_STRONG_SIGNALS`: an actual event like
+  "beats estimates"/"acquisition") or a confirmed ≥5% reaction; a passing mention stays MEDIUM. The digest
+  and brief show only headlines that `references_symbol` (related-symbols tag, else the company name in the
+  headline), so "news that moved *your* stocks" isn't a provider's tangential cross-posts. Reactions are
   best-effort (US equities only) and never break the news list. Stays within the `/stocks/{symbol}/news`
   call budget. When `LLM_API_KEY` is set, `services/news_ai.py` optionally enriches the stock-news
   classification (category/materiality + a one-line "why") via one batched, per-headline-cached Anthropic
