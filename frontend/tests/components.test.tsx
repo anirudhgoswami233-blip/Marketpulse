@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MoversTable } from "@/components/markets/MoversTable";
 import { heatColor, SectorHeatmap } from "@/components/markets/SectorHeatmap";
+import { SearchBox } from "@/components/search/SearchBox";
 import { NewsList } from "@/components/stock/StockDetails";
 import type { NewsItem } from "@/types/api";
 import { PriceTick } from "@/components/ui/PriceTick";
@@ -132,5 +133,24 @@ describe("PriceTick", () => {
   it("keeps tabular numerals so the price doesn't jitter", () => {
     render(<PriceTick value="1">$1.00</PriceTick>);
     expect(screen.getByText("$1.00").classList.contains("tabular")).toBe(true);
+  });
+});
+
+describe("SearchBox global shortcut", () => {
+  it("focuses the input on Ctrl/⌘-K when globalShortcut is set, and shows a hint", () => {
+    render(<SearchBox globalShortcut />);
+    const input = screen.getByRole("combobox");
+    expect(document.activeElement).not.toBe(input);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(document.activeElement).toBe(input);
+    // Hint is client-only (useSyncExternalStore); jsdom's UA is non-mac -> "Ctrl K".
+    expect(screen.getByText("Ctrl K")).toBeTruthy();
+  });
+
+  it("does not register the shortcut without globalShortcut", () => {
+    render(<SearchBox />);
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(document.activeElement).not.toBe(input);
   });
 });

@@ -2,12 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 
+import { SearchBox } from "@/components/search/SearchBox";
 import { Card, EmptyState, SkeletonBlock } from "@/components/ui/primitives";
 import { ErrorState, LocalTime } from "@/components/ui/status";
 import { toApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { Alert, AlertEvent, AlertKind, User } from "@/types/api";
+import type { Alert, AlertEvent, AlertKind, SymbolInfo, User } from "@/types/api";
 
 const KIND_LABEL: Record<AlertKind, string> = {
   price_above: "Price rises above",
@@ -27,7 +28,7 @@ export function AlertsView() {
   const { state, reload } = useAuthedQuery<Alert[]>("/api/v1/alerts");
   const events = useAuthedQuery<AlertEvent[]>("/api/v1/alerts/events");
 
-  const [symbol, setSymbol] = useState("");
+  const [selected, setSelected] = useState<SymbolInfo | null>(null);
   const [kind, setKind] = useState<AlertKind>("price_above");
   const [threshold, setThreshold] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,18 +38,19 @@ export function AlertsView() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!selected) return;
     setError(null);
     setBusy(true);
     try {
       await authRequest<Alert>("/api/v1/alerts", {
         method: "POST",
         json: {
-          symbol: symbol.trim().toUpperCase(),
+          symbol: selected.symbol,
           kind,
           threshold: isPrice && threshold ? threshold : null,
         },
       });
-      setSymbol("");
+      setSelected(null);
       setThreshold("");
       reload();
     } catch (err) {
@@ -87,16 +89,26 @@ export function AlertsView() {
       <div className="space-y-3">
         <Card title="New alert">
           <form onSubmit={submit} className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              <input
-                className="input flex-1"
-                placeholder="Symbol (e.g. AAPL)"
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                aria-label="Symbol"
-                required
-                maxLength={32}
+            {selected ? (
+              <div className="flex items-center gap-2 text-[13px]">
+                <span className="badge">{selected.display_symbol}</span>
+                <span className="min-w-0 flex-1 truncate text-secondary">{selected.description}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="text-xs text-secondary hover:text-primary"
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <SearchBox
+                onSelect={setSelected}
+                placeholder="Search a symbol to alert on…"
+                label="Symbol for the alert"
               />
+            )}
+            <div className="flex flex-wrap gap-2">
               <select
                 className="input"
                 value={kind}
@@ -122,7 +134,7 @@ export function AlertsView() {
                   required
                 />
               )}
-              <button type="submit" className="btn btn-primary" disabled={busy}>
+              <button type="submit" className="btn btn-primary" disabled={busy || !selected}>
                 {busy ? "Adding…" : "Add"}
               </button>
             </div>
