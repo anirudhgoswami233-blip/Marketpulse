@@ -8,9 +8,11 @@ import { MoversTable } from "@/components/markets/MoversTable";
 import { SectorHeatmap } from "@/components/markets/SectorHeatmap";
 import { BriefTeaser } from "@/components/signals/BriefTeaser";
 import { AutoRefresh } from "@/components/ui/AutoRefresh";
-import { Card, PageHeader, Skeleton, SkeletonBlock } from "@/components/ui/primitives";
+import { Card, ChangeText, PageHeader, Skeleton, SkeletonBlock } from "@/components/ui/primitives";
 import { ErrorState, LocalTime, StaleBadge } from "@/components/ui/status";
-import { cachedOverview, toSettled } from "@/lib/cached";
+import { cachedForex, cachedMacro, cachedOverview, toSettled } from "@/lib/cached";
+import { formatNumber } from "@/lib/format";
+import type { ForexRow, MacroCard } from "@/types/api";
 
 export default function MarketsPage() {
   return (
@@ -22,7 +24,121 @@ export default function MarketsPage() {
       <Suspense fallback={<OverviewSkeleton />}>
         <Overview />
       </Suspense>
+      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+        <Suspense fallback={<PanelSkeleton title="Rates" />}>
+          <RatesPanel />
+        </Suspense>
+        <Suspense fallback={<PanelSkeleton title="Currencies & metals" />}>
+          <CurrenciesPanel />
+        </Suspense>
+      </div>
     </div>
+  );
+}
+
+function PanelSkeleton({ title }: { title: string }) {
+  return (
+    <Card title={title}>
+      <SkeletonBlock lines={5} label={`Loading ${title}`} />
+    </Card>
+  );
+}
+
+/** Headline Treasury/benchmark rates from the FRED macro cards. Hidden when macro isn't configured. */
+async function RatesPanel() {
+  await connection();
+  const result = toSettled(await cachedMacro());
+  if (result.error || !result.data.configured) return null;
+  const cards = result.data.cards.filter((c) => c.group === "Interest rates" && c.latest);
+  if (cards.length === 0) return null;
+  return (
+    <Card title="Rates" flush>
+      <div className="overflow-x-auto">
+        <table className="data-table">
+          <caption className="sr-only">Benchmark interest rates</caption>
+          <thead>
+            <tr>
+              <th scope="col">Rate</th>
+              <th scope="col" className="num">Latest</th>
+              <th scope="col" className="num">Chg</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cards.map((card) => (
+              <tr key={card.id}>
+                <td className="text-secondary">{card.title}</td>
+                <td className="num tabular text-primary">
+                  {card.latest ? `${Number(card.latest.value).toFixed(2)}${card.unit === "%" ? "%" : ` ${card.unit}`}` : "—"}
+                </td>
+                <td className="num">
+                  <RateChange card={card} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="px-3 py-1.5 text-2xs text-muted">
+        Source: FRED <StaleBadge asOf={cards[0]?.as_of ?? null} stale={cards.some((c) => c.stale)} />
+      </div>
+    </Card>
+  );
+}
+
+function RateChange({ card }: { card: MacroCard }) {
+  if (card.change === null) return <span className="text-muted">—</span>;
+  const n = Number(card.change);
+  const unit = card.unit === "%" ? "pp" : card.unit;
+  const cls = n > 0 ? "text-up" : n < 0 ? "text-down" : "text-muted";
+  return (
+    <span className={`tabular ${cls}`}>
+      <span aria-hidden className="text-[0.7em]">{n > 0 ? "▲" : n < 0 ? "▼" : "●"}</span> {n > 0 ? "+" : ""}
+      {n.toFixed(2)} {unit}
+    </span>
+  );
+}
+
+function fmtRate(value: string | null): string {
+  if (value === null) return "—";
+  const n = Number(value);
+  return formatNumber(n, Math.abs(n) >= 100 ? 2 : 4);
+}
+
+/** Major FX pairs and metals from the forex board (same cached snapshot the /forex page uses). */
+async function CurrenciesPanel() {
+  await connection();
+  const result = toSettled(await cachedForex());
+  if (result.error) return null;
+  const board = result.data;
+  const rows = board.rows.filter((r) => r.group === "Majors" || r.group === "Metals");
+  if (rows.length === 0) return null;
+  return (
+    <Card title="Currencies & metals" flush>
+      <div className="overflow-x-auto">
+        <table className="data-table">
+          <caption className="sr-only">Major currency pairs and metals</caption>
+          <thead>
+            <tr>
+              <th scope="col">Pair</th>
+              <th scope="col" className="num">Rate</th>
+              <th scope="col" className="num">Chg</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row: ForexRow) => (
+              <tr key={row.pair}>
+                <td className="text-primary">{row.pair}</td>
+                <td className="num tabular">{fmtRate(row.rate)}</td>
+                <td className="num"><ChangeText changePct={row.change_pct} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="px-3 py-1.5 text-2xs text-muted">
+        Indicative, delayed. <StaleBadge asOf={board.as_of} stale={board.stale} />
+      </div>
+    </Card>
   );
 }
 
