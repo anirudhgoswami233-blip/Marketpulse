@@ -2,23 +2,39 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import Conflict, NotFound, ValidationFailed
-from app.models import Symbol, Watchlist, WatchlistItem
+from app.models import PriceBar, SignalRecord, Symbol, Watchlist, WatchlistItem
 from app.services.search_service import resolve_symbol
+from app.signals.engine import ENGINE_VERSION
 
 MAX_NAME_LENGTH = 60
+SPARKLINE_SESSIONS = 30  # recent daily closes shown in the row sparkline
+SPARKLINE_LOOKBACK_DAYS = 55  # calendar days that comfortably cover that many trading sessions
+SIGNAL_MAX_AGE_DAYS = 7  # a stored signal older than this no longer describes the current chart
 
 
 @dataclass(frozen=True)
 class WatchlistView:
     watchlist: Watchlist
     symbols: list[Symbol]
+
+
+@dataclass(frozen=True)
+class WatchlistInsight:
+    symbol: str
+    sparkline: list[Decimal]
+    signal_label: str | None
+    signal_score: int | None
+    signal_date: date | None
 
 
 def _clean_name(name: str) -> str:
@@ -154,3 +170,68 @@ async def remove_symbol(session: AsyncSession, user_id: int, watchlist_id: int, 
         raise NotFound(f"{symbol_code.upper()} isn't on this watchlist.")
     await session.delete(item)
     await session.commit()
+
+
+async def insights(
+    session: AsyncSession, user_id: int, watchlist_id: int, now: datetime | None = None
+) -> list[WatchlistInsight]:
+    """Per-symbol sparkline (recent stored daily closes) and latest stored signal for one owned watchlist.
+    DB-only: reads price_bars and signals, so it never calls a provider."""
+    await _owned(session, user_id, watchlist_id)
+    now = now or datetime.now(UTC)
+    symbols = (
+        (
+            await session.execute(
+                select(Symbol)
+                .join(WatchlistItem, WatchlistItem.symbol_id == Symbol.id)
+                .where(WatchlistItem.watchlist_id == watchlist_id)
+                .order_by(WatchlistItem.sort_order, WatchlistItem.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not symbols:
+        return []
+    symbol_ids = [s.id for s in symbols]
+
+    closes: dict[int, list[Decimal]] = defaultdict(list)
+    bar_rows = await session.execute(
+        select(PriceBar.symbol_id, PriceBar.close)
+        .where(
+            PriceBar.symbol_id.in_(symbol_ids),
+            PriceBar.date >= now.date() - timedelta(days=SPARKLINE_LOOKBACK_DAYS),
+        )
+        .order_by(PriceBar.symbol_id, PriceBar.date)
+    )
+    for symbol_id, close in bar_rows.all():
+        closes[symbol_id].append(close)
+
+    latest_signal: dict[int, SignalRecord] = {}
+    signal_rows = (
+        await session.execute(
+            select(SignalRecord)
+            .where(
+                SignalRecord.symbol_id.in_(symbol_ids),
+                SignalRecord.engine_version == ENGINE_VERSION,
+                SignalRecord.signal_date >= now.date() - timedelta(days=SIGNAL_MAX_AGE_DAYS),
+            )
+            .order_by(SignalRecord.signal_date.desc())
+        )
+    ).scalars()
+    for record in signal_rows:
+        latest_signal.setdefault(record.symbol_id, record)
+
+    out: list[WatchlistInsight] = []
+    for symbol in symbols:
+        signal = latest_signal.get(symbol.id)
+        out.append(
+            WatchlistInsight(
+                symbol=symbol.symbol,
+                sparkline=closes.get(symbol.id, [])[-SPARKLINE_SESSIONS:],
+                signal_label=signal.label if signal else None,
+                signal_score=signal.score if signal else None,
+                signal_date=signal.signal_date if signal else None,
+            )
+        )
+    return out
