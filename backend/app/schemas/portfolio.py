@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -37,6 +37,17 @@ class WatchlistNewsOut(BaseModel):
     symbols_pending: int
     as_of: datetime | None
     stale: bool
+
+
+class WatchlistInsightOut(BaseModel):
+    """Per-symbol extras for the watchlist table: a recent-close sparkline and the latest stored signal.
+    All read from the DB (price_bars + signals), so it adds no provider calls."""
+
+    symbol: str
+    sparkline: list[Decimal]  # recent daily closes, oldest first
+    signal_label: str | None
+    signal_score: int | None
+    signal_date: date | None
 
 
 class WatchlistCreate(BaseModel):

@@ -312,6 +312,14 @@ export interface AlertEvent {
   created_at: IsoDateTime;
 }
 
+export interface WatchlistInsight {
+  symbol: string;
+  sparkline: DecimalString[]; // recent daily closes, oldest first
+  signal_label: string | null;
+  signal_score: number | null;
+  signal_date: string | null;
+}
+
 export interface WatchlistNewsItem {
   symbol: string;
   display_symbol: string;

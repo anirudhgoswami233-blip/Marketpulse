@@ -118,6 +118,7 @@ describe("WatchlistsView", () => {
     mockApi({
       ...refresh,
       "GET /api/v1/watchlists": json([list]),
+      "GET /api/v1/watchlists/1/insights": json([]),
       "GET /api/v1/quotes": json({
         results: [
           { symbol: "AAPL", quote: quoteEnvelope("AAPL", "250.5", true), error: null },
@@ -134,11 +135,34 @@ describe("WatchlistsView", () => {
     expect(within(table).getByText(/London Stock Exchange listings/)).toBeTruthy(); // reason for screen readers
   });
 
+  it("renders the sparkline and signal from the insights endpoint", async () => {
+    const list: Watchlist = { id: 1, name: "My watchlist", created_at: "2026-10-19T10:00:00Z", symbols: [AAPL] };
+    mockApi({
+      ...refresh,
+      "GET /api/v1/watchlists": json([list]),
+      "GET /api/v1/watchlists/1/insights": json([
+        {
+          symbol: "AAPL",
+          sparkline: ["100", "101", "99", "103", "105"],
+          signal_label: "Bullish signals",
+          signal_score: 40,
+          signal_date: "2026-12-09",
+        },
+      ]),
+      "GET /api/v1/quotes": json({ results: [{ symbol: "AAPL", quote: quoteEnvelope("AAPL", "250.5"), error: null }] }),
+    });
+    renderWithAuth(<WatchlistsView />);
+    const table = await screen.findByRole("table");
+    expect(await within(table).findByRole("img", { name: /AAPL last-month trend/ })).toBeTruthy();
+    expect(await within(table).findByText(/\+40/)).toBeTruthy(); // bullish signal score
+  });
+
   it("shows the empty state and surfaces API errors from actions", async () => {
     const list: Watchlist = { id: 1, name: "My watchlist", created_at: "2026-10-19T10:00:00Z", symbols: [] };
     mockApi({
       ...refresh,
       "GET /api/v1/watchlists": json([list]),
+      "GET /api/v1/watchlists/1/insights": json([]),
       "POST /api/v1/watchlists": json({ detail: "You already have a watchlist with that name.", code: "duplicate_name" }, 409),
     });
     renderWithAuth(<WatchlistsView />);
@@ -157,6 +181,7 @@ describe("WatchlistsView", () => {
     const { calls } = mockApi({
       ...refresh,
       "GET /api/v1/watchlists": json([list]),
+      "GET /api/v1/watchlists/7/insights": json([]),
       "DELETE /api/v1/watchlists/7": json(null, 204),
     });
     renderWithAuth(<WatchlistsView />);

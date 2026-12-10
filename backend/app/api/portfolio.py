@@ -18,6 +18,7 @@ from app.schemas.portfolio import (
     QuoteResult,
     TradeOut,
     WatchlistCreate,
+    WatchlistInsightOut,
     WatchlistItemCreate,
     WatchlistNewsOut,
     WatchlistOut,
@@ -44,6 +45,24 @@ def _watchlist_out(view: WatchlistView) -> WatchlistOut:
 @router.get("/watchlists", response_model=list[WatchlistOut])
 async def list_watchlists(user: CurrentUser, session: SessionDep) -> list[WatchlistOut]:
     return [_watchlist_out(v) for v in await watchlist_service.list_watchlists(session, user.id)]
+
+
+@router.get("/watchlists/{watchlist_id}/insights", response_model=list[WatchlistInsightOut])
+async def watchlist_insights(
+    watchlist_id: int, user: CurrentUser, session: SessionDep
+) -> list[WatchlistInsightOut]:
+    """Sparkline + latest-signal extras for the watchlist table (DB-only; live prices come over SSE)."""
+    rows = await watchlist_service.insights(session, user.id, watchlist_id)
+    return [
+        WatchlistInsightOut(
+            symbol=r.symbol,
+            sparkline=r.sparkline,
+            signal_label=r.signal_label,
+            signal_score=r.signal_score,
+            signal_date=r.signal_date,
+        )
+        for r in rows
+    ]
 
 
 def _digest_task_name(user_id: int) -> str:

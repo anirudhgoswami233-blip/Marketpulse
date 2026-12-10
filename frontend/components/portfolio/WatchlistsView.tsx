@@ -9,6 +9,7 @@ import { SearchBox } from "@/components/search/SearchBox";
 import { WhatMatters } from "@/components/portfolio/WhatMatters";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PriceTick } from "@/components/ui/PriceTick";
+import { Sparkline } from "@/components/ui/Sparkline";
 import { Card, ChangeText, EmptyState, Skeleton, SkeletonBlock } from "@/components/ui/primitives";
 import { ErrorState, StaleBadge } from "@/components/ui/status";
 import { toApiError } from "@/lib/api";
@@ -16,7 +17,10 @@ import { useAuth } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
 import { mergeLiveTrade } from "@/lib/quotes";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { QuoteResult, SymbolInfo, Watchlist } from "@/types/api";
+import type { QuoteResult, SymbolInfo, Watchlist, WatchlistInsight } from "@/types/api";
+
+type SortKey = "list" | "symbol" | "price" | "change" | "signal";
+type SortState = { key: SortKey; dir: "asc" | "desc" };
 
 const QUOTE_ERROR_TEXT: Record<NonNullable<QuoteResult["error"]>, string> = {
   unavailable: "No price data",
@@ -169,6 +173,68 @@ export function WatchlistsView() {
   );
 }
 
+function sortSymbols(
+  symbols: SymbolInfo[],
+  sort: SortState,
+  bySymbol: Record<string, QuoteResult> | null,
+  insightBySymbol: Record<string, WatchlistInsight>,
+): SymbolInfo[] {
+  if (sort.key === "list") return symbols;
+  const factor = sort.dir === "asc" ? 1 : -1;
+  const value = (s: SymbolInfo): number | string => {
+    if (sort.key === "symbol") return s.display_symbol;
+    if (sort.key === "signal") return insightBySymbol[s.symbol]?.signal_score ?? Number.NEGATIVE_INFINITY;
+    const data = bySymbol?.[s.symbol]?.quote?.data;
+    const raw = sort.key === "price" ? data?.price : data?.change_pct;
+    const n = raw == null ? Number.NaN : Number(raw);
+    return Number.isNaN(n) ? Number.NEGATIVE_INFINITY : n; // missing values sink
+  };
+  return [...symbols].sort((a, b) => {
+    const va = value(a);
+    const vb = value(b);
+    if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * factor;
+    return ((va as number) - (vb as number)) * factor;
+  });
+}
+
+function SortHeader({
+  label,
+  col,
+  sort,
+  onSort,
+  num,
+}: {
+  label: string;
+  col: SortKey;
+  sort: SortState;
+  onSort: (col: SortKey) => void;
+  num?: boolean;
+}) {
+  const active = sort.key === col;
+  return (
+    <th scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={num ? "num" : undefined}>
+      <button type="button" onClick={() => onSort(col)} className="inline-flex items-center gap-0.5 hover:text-primary">
+        {label}
+        <span aria-hidden className="w-2 text-[0.7em] text-muted">{active ? (sort.dir === "asc" ? "▲" : "▼") : ""}</span>
+      </button>
+    </th>
+  );
+}
+
+function SignalCell({ label, score }: { label: string | null; score: number | null }) {
+  if (!label) return <span className="text-muted">—</span>;
+  const up = label.startsWith("Bull");
+  const down = label.startsWith("Bear");
+  const cls = up ? "text-up" : down ? "text-down" : "text-muted";
+  const arrow = up ? "▲" : down ? "▼" : "●";
+  return (
+    <span className={`tabular ${cls}`} title={label}>
+      <span aria-hidden className="text-[0.7em]">{arrow}</span>{" "}
+      {score !== null ? (score > 0 ? `+${score}` : score) : label}
+    </span>
+  );
+}
+
 function WatchlistTable({
   watchlist,
   onRemove,
@@ -180,6 +246,9 @@ function WatchlistTable({
 }) {
   const symbols = watchlist.symbols.map((s) => s.symbol);
   const quotes = useBulkQuotes(symbols);
+  const insights = useAuthedQuery<WatchlistInsight[]>(`/api/v1/watchlists/${watchlist.id}/insights`);
+  const [sort, setSort] = useState<SortState>({ key: "list", dir: "asc" });
+
   if (watchlist.symbols.length === 0) {
     return (
       <div className="px-3 pb-3">
@@ -195,28 +264,41 @@ function WatchlistTable({
     );
   }
   const bySymbol = quotes.state.kind === "ready" ? quotes.state.bySymbol : null;
+  const insightBySymbol: Record<string, WatchlistInsight> = {};
+  if (insights.state.kind === "ready") for (const it of insights.state.data) insightBySymbol[it.symbol] = it;
   const streamable = watchlist.symbols.filter((s) => s.streamable).map((s) => s.symbol);
+
+  const toggleSort = (col: SortKey) =>
+    setSort((s) =>
+      s.key === col
+        ? { key: col, dir: s.dir === "asc" ? "desc" : "asc" }
+        : { key: col, dir: col === "symbol" ? "asc" : "desc" },
+    );
+  const ordered = sortSymbols(watchlist.symbols, sort, bySymbol, insightBySymbol);
 
   return (
     <LiveQuotesProvider symbols={streamable}>
       <div className="overflow-x-auto border-t border-border">
-        <table className="data-table sm:min-w-[32rem]">
+        <table className="data-table sm:min-w-[40rem]">
           <caption className="sr-only">Symbols in {watchlist.name}</caption>
           <thead>
             <tr>
-              <th scope="col">Symbol</th>
+              <SortHeader label="Symbol" col="symbol" sort={sort} onSort={toggleSort} />
               <th scope="col" className="max-sm:hidden">Name</th>
-              <th scope="col" className="num">Price</th>
-              <th scope="col" className="num">Change</th>
+              <th scope="col" className="max-md:hidden">1M</th>
+              <SortHeader label="Price" col="price" sort={sort} onSort={toggleSort} num />
+              <SortHeader label="Change" col="change" sort={sort} onSort={toggleSort} num />
+              <SortHeader label="Signal" col="signal" sort={sort} onSort={toggleSort} num />
               <th scope="col" className="num"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            {watchlist.symbols.map((symbol) => (
+            {ordered.map((symbol) => (
               <WatchlistRow
                 key={symbol.symbol}
                 symbol={symbol}
                 result={bySymbol ? (bySymbol[symbol.symbol] ?? null) : undefined}
+                insight={insightBySymbol[symbol.symbol]}
                 onRemove={onRemove}
                 busy={busy}
               />
@@ -231,12 +313,14 @@ function WatchlistTable({
 function WatchlistRow({
   symbol,
   result,
+  insight,
   onRemove,
   busy,
 }: {
   symbol: SymbolInfo;
   /** undefined while loading, null if missing from the response */
   result: QuoteResult | null | undefined;
+  insight: WatchlistInsight | undefined;
   onRemove: (symbol: string) => void;
   busy: boolean;
 }) {
@@ -244,6 +328,7 @@ function WatchlistRow({
   const envelope = result?.quote ?? null;
   const display = mergeLiveTrade(envelope?.data ?? null, trades[symbol.symbol]);
   const currency = envelope?.data.currency ?? symbol.currency;
+  const spark = (insight?.sparkline ?? []).map(Number);
 
   return (
     <tr>
@@ -254,6 +339,9 @@ function WatchlistRow({
       </td>
       <td className="max-w-56 truncate text-secondary max-sm:hidden" title={symbol.description}>
         {symbol.description}
+      </td>
+      <td className="max-md:hidden">
+        <Sparkline values={spark} label={`${symbol.display_symbol} last-month trend`} />
       </td>
       {result === undefined ? (
         <>
@@ -285,6 +373,9 @@ function WatchlistRow({
           {symbol.price_note && <span className="sr-only">: {symbol.price_note}</span>}
         </td>
       )}
+      <td className="num">
+        <SignalCell label={insight?.signal_label ?? null} score={insight?.signal_score ?? null} />
+      </td>
       <td className="num">
         <button
           type="button"
