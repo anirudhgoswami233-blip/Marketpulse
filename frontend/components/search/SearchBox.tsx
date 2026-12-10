@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { api, toApiError } from "@/lib/api";
 import type { SymbolInfo } from "@/types/api";
@@ -12,21 +12,23 @@ const DEBOUNCE_MS = 250;
 type Result = { kind: "results"; results: SymbolInfo[] } | { kind: "error"; message: string };
 type State = { kind: "idle" } | { kind: "loading" } | Result;
 
-/** Header search: queries our symbol directory (never the data provider) as you type. */
 /**
  * Header search: queries our symbol directory (never the data provider) as you type. By default picking a
  * result opens its stock page; pass `onSelect` to use it as a picker instead (e.g. "add to watchlist").
+ * `globalShortcut` makes ⌘K / Ctrl-K focus this input from anywhere — use it for the one header search only.
  */
 export function SearchBox({
   autoFocus = false,
   onSelect,
   placeholder = "Search symbol or company…",
   label = "Search stocks, ETFs and forex pairs",
+  globalShortcut = false,
 }: {
   autoFocus?: boolean;
   onSelect?: (symbol: SymbolInfo) => void;
   placeholder?: string;
   label?: string;
+  globalShortcut?: boolean;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -35,6 +37,13 @@ export function SearchBox({
   const [active, setActive] = useState(-1);
   const [retryToken, setRetryToken] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Client-only so the ⌘/Ctrl hint never mismatches during hydration ("" on the server and first paint).
+  const shortcutHint = useSyncExternalStore(
+    () => () => {},
+    () => (/mac|iphone|ipad/i.test(navigator.userAgent) ? "⌘K" : "Ctrl K"),
+    () => "",
+  );
 
   // Results are tagged with the query they answer, so typing shows "Searching…" without extra state.
   const q = query.trim();
@@ -69,6 +78,20 @@ export function SearchBox({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  // ⌘K / Ctrl-K focuses the header search from anywhere.
+  useEffect(() => {
+    if (!globalShortcut) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [globalShortcut]);
+
   const results = state.kind === "results" ? state.results : [];
 
   const go = (symbol: SymbolInfo) => {
@@ -101,6 +124,7 @@ export function SearchBox({
   return (
     <div ref={containerRef} className="relative w-full max-w-md">
       <input
+        ref={inputRef}
         type="search"
         role="combobox"
         aria-expanded={open && query.trim().length > 0}
@@ -116,8 +140,16 @@ export function SearchBox({
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="input h-7 py-0 text-[13px]"
+        className={`input h-7 py-0 text-[13px] ${globalShortcut ? "pr-12" : ""}`}
       />
+      {globalShortcut && shortcutHint && !query && (
+        <kbd
+          aria-hidden
+          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded-sm border border-border px-1 text-2xs text-muted"
+        >
+          {shortcutHint}
+        </kbd>
+      )}
       {open && query.trim() && (
         <div
           id={listId}

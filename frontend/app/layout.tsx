@@ -45,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <MainNav />
               </Suspense>
               <div className="order-last w-full sm:order-none sm:ml-auto sm:flex sm:w-auto sm:flex-1 sm:justify-end">
-                <SearchBox />
+                <SearchBox globalShortcut />
               </div>
               <div className="ml-auto flex items-center gap-2 sm:ml-0">
                 <ThemeToggle />

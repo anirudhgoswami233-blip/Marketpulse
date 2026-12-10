@@ -32,4 +32,17 @@ describe("AlertsView", () => {
     expect(await screen.findByText("Nothing has triggered yet")).toBeTruthy();
     expect(screen.queryByText(/\b(buy|sell)\b/i)).toBeNull();
   });
+
+  it("picks the symbol via search and disables Add until one is chosen", async () => {
+    mockApi({
+      "POST /api/v1/auth/refresh": json(SESSION),
+      "GET /api/v1/alerts": json([]),
+      "GET /api/v1/alerts/events": json([]),
+    });
+    renderWithAuth(<AlertsView />);
+    // Free-text symbol entry is gone; a search picker takes its place.
+    expect(await screen.findByLabelText("Symbol for the alert")).toBeTruthy();
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add.hasAttribute("disabled")).toBe(true); // nothing selected yet
+  });
 });
