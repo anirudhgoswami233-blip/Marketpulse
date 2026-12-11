@@ -11,7 +11,8 @@ import { ChangeText } from "@/components/ui/primitives";
 import { ErrorState, StaleBadge } from "@/components/ui/status";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 
 describe("StaleBadge", () => {
   it("renders nothing for fresh data", () => {
@@ -152,5 +153,38 @@ describe("SearchBox global shortcut", () => {
     const input = screen.getByRole("combobox");
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(document.activeElement).not.toBe(input);
+  });
+});
+
+describe("SearchBox command palette", () => {
+  it("offers pages on focus and filters them by query", () => {
+    render(<SearchBox globalShortcut />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    // Empty query lists every page under a "Pages" group.
+    expect(screen.getByText("Pages")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Screener/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Watchlists/ })).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "scr" } });
+    expect(screen.getByRole("option", { name: /Screener/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Watchlists/ })).toBeNull();
+  });
+
+  it("navigates to the active page on Enter", () => {
+    push.mockClear();
+    render(<SearchBox globalShortcut />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: "ArrowDown" }); // first page option
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(push).toHaveBeenCalledWith("/"); // Markets is first in the nav
+  });
+
+  it("stays a plain picker (no pages) without globalShortcut", () => {
+    render(<SearchBox onSelect={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    expect(screen.queryByText("Pages")).toBeNull();
   });
 });
