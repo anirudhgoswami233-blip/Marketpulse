@@ -318,6 +318,8 @@ export interface WatchlistInsight {
   signal_label: string | null;
   signal_score: number | null;
   signal_date: string | null;
+  industry: string | null; // Finnhub sector/industry classification; US equities only
+  market_cap: DecimalString | null;
 }
 
 export interface WatchlistNewsItem {

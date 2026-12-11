@@ -34,6 +34,14 @@ async def provider(container: Container) -> FakeProvider:
     return fake
 
 
+def make_profile_fundamentals(
+    *, fetched_at: datetime, industry: str = "Technology", market_cap: str = "1000"
+) -> screener_service.Fundamentals:
+    return screener_service.Fundamentals(
+        name="X", industry=industry, market_cap=Decimal(market_cap), fetched_at=fetched_at
+    )
+
+
 def test_week52_position() -> None:
     position = screener_service.week52_position_pct
     assert position(Decimal("100"), Decimal("80"), Decimal("120")) == Decimal("50.0")
@@ -65,6 +73,41 @@ async def test_refresh_runs_at_background_priority_and_keeps_partial_rows() -> N
     assert snapshot.completed_at is not None
     assert {priority for _, _, priority in provider.reference_calls} == {Priority.BACKGROUND}
     assert (await screener_service.load_fundamentals(cache)).rows.keys() == snapshot.rows.keys()
+
+
+def test_fundamentals_stale_flags_missing_and_aged_rows() -> None:
+    snap = screener_service.FundamentalsSnapshot()
+    snap.rows["FRESH"] = make_profile_fundamentals(fetched_at=NOW - timedelta(hours=1))
+    snap.rows["OLD"] = make_profile_fundamentals(fetched_at=NOW - timedelta(hours=30))
+    stale = screener_service.fundamentals_stale(snap, ["FRESH", "OLD", "MISSING"], NOW)
+    assert stale == ["OLD", "MISSING"]  # fresh row excluded; aged and never-seen included
+
+
+async def test_refresh_watchlist_fundamentals_shares_cache_without_completing() -> None:
+    provider, cache = FakeProvider(), MemoryCache()
+    provider.profiles["NVDA"] = make_profile("NVDA", "NVIDIA Corp", industry="Semiconductors")
+    provider.metrics["NVDA"] = make_metrics("NVDA")
+    # A row the screener already fetched stays put; the top-up only adds the new symbol.
+    seeded = screener_service.FundamentalsSnapshot(rows={"AAPL": make_profile_fundamentals(fetched_at=NOW)})
+    await screener_service.save_fundamentals(cache, seeded)
+
+    snapshot = await screener_service.refresh_watchlist_fundamentals(provider, cache, ["NVDA"])
+
+    assert set(snapshot.rows) == {"AAPL", "NVDA"}
+    assert snapshot.rows["NVDA"].industry == "Semiconductors"
+    assert snapshot.completed_at is None  # never stamps the screener's daily-refresh gate
+    assert {priority for _, _, priority in provider.reference_calls} == {Priority.BACKGROUND}
+    assert (await screener_service.load_fundamentals(cache)).rows.keys() == {"AAPL", "NVDA"}
+
+
+async def test_refresh_watchlist_fundamentals_caps_the_batch() -> None:
+    provider, cache = FakeProvider(), MemoryCache()
+    symbols = [f"S{i}" for i in range(screener_service.WATCHLIST_FUNDAMENTALS_MAX + 5)]
+    for s in symbols:
+        provider.profiles[s] = make_profile(s, s)
+    await screener_service.refresh_watchlist_fundamentals(provider, cache, symbols)
+    fetched = {s for kind, s, _ in provider.reference_calls if kind == "profile"}
+    assert len(fetched) == screener_service.WATCHLIST_FUNDAMENTALS_MAX
 
 
 async def test_screener_merges_quotes_fundamentals_and_latest_signal(

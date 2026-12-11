@@ -48,6 +48,8 @@ class WatchlistInsightOut(BaseModel):
     signal_label: str | None
     signal_score: int | None
     signal_date: date | None
+    industry: str | None = None  # Finnhub sector/industry classification; US equities only
+    market_cap: Decimal | None = None
 
 
 class WatchlistCreate(BaseModel):

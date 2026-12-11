@@ -23,7 +23,13 @@ from app.schemas.portfolio import (
     WatchlistNewsOut,
     WatchlistOut,
 )
-from app.services import news_digest_service, quote_service, trading_service, watchlist_service
+from app.services import (
+    news_digest_service,
+    quote_service,
+    screener_service,
+    trading_service,
+    watchlist_service,
+)
 from app.services.portfolio_math import q
 from app.services.search_service import price_available, resolve_symbol
 from app.services.trading_service import PortfolioView, Side
@@ -47,12 +53,34 @@ async def list_watchlists(user: CurrentUser, session: SessionDep) -> list[Watchl
     return [_watchlist_out(v) for v in await watchlist_service.list_watchlists(session, user.id)]
 
 
+def _watchlist_fundamentals_task(watchlist_id: int) -> str:
+    return f"watchlist-fundamentals:{watchlist_id}"
+
+
+async def _run_watchlist_fundamentals(container: Container, symbols: list[str]) -> None:
+    await screener_service.refresh_watchlist_fundamentals(
+        container.providers.reference, container.cache, symbols
+    )
+
+
 @router.get("/watchlists/{watchlist_id}/insights", response_model=list[WatchlistInsightOut])
 async def watchlist_insights(
-    watchlist_id: int, user: CurrentUser, session: SessionDep
+    watchlist_id: int, user: CurrentUser, session: SessionDep, container: ContainerDep
 ) -> list[WatchlistInsightOut]:
-    """Sparkline + latest-signal extras for the watchlist table (DB-only; live prices come over SSE)."""
-    rows = await watchlist_service.insights(session, user.id, watchlist_id)
+    """Sparkline, latest signal, sector and market cap for the watchlist table. The DB-backed extras are
+    always present; sector/market cap come from the shared fundamentals cache (reusing what the screener
+    already fetched), and a bounded background top-up fills any missing/stale US symbols so the columns
+    fill in. Live prices come over SSE."""
+    now = datetime.now(UTC)
+    snapshot = await screener_service.load_fundamentals(container.cache)
+    rows = await watchlist_service.insights(session, user.id, watchlist_id, now, fundamentals=snapshot.rows)
+
+    candidates = await watchlist_service.fundamentals_candidates(session, user.id, watchlist_id)
+    stale = screener_service.fundamentals_stale(snapshot, candidates, now)
+    name = _watchlist_fundamentals_task(watchlist_id)
+    if container.settings.enable_background_jobs and stale and not container.is_running(name):
+        container.spawn(_run_watchlist_fundamentals(container, stale), name=name)
+
     return [
         WatchlistInsightOut(
             symbol=r.symbol,
@@ -60,6 +88,8 @@ async def watchlist_insights(
             signal_label=r.signal_label,
             signal_score=r.signal_score,
             signal_date=r.signal_date,
+            industry=r.industry,
+            market_cap=r.market_cap,
         )
         for r in rows
     ]

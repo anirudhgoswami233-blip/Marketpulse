@@ -14,12 +14,12 @@ import { Card, ChangeText, EmptyState, Skeleton, SkeletonBlock } from "@/compone
 import { ErrorState, StaleBadge } from "@/components/ui/status";
 import { toApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatPrice } from "@/lib/format";
+import { formatCompact, formatPrice } from "@/lib/format";
 import { mergeLiveTrade } from "@/lib/quotes";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
 import type { QuoteResult, SymbolInfo, Watchlist, WatchlistInsight } from "@/types/api";
 
-type SortKey = "list" | "symbol" | "price" | "change" | "signal";
+type SortKey = "list" | "symbol" | "sector" | "price" | "change" | "mktcap" | "signal";
 type SortState = { key: SortKey; dir: "asc" | "desc" };
 
 const QUOTE_ERROR_TEXT: Record<NonNullable<QuoteResult["error"]>, string> = {
@@ -183,7 +183,12 @@ function sortSymbols(
   const factor = sort.dir === "asc" ? 1 : -1;
   const value = (s: SymbolInfo): number | string => {
     if (sort.key === "symbol") return s.display_symbol;
+    if (sort.key === "sector") return insightBySymbol[s.symbol]?.industry ?? "";
     if (sort.key === "signal") return insightBySymbol[s.symbol]?.signal_score ?? Number.NEGATIVE_INFINITY;
+    if (sort.key === "mktcap") {
+      const cap = insightBySymbol[s.symbol]?.market_cap;
+      return cap == null ? Number.NEGATIVE_INFINITY : Number(cap);
+    }
     const data = bySymbol?.[s.symbol]?.quote?.data;
     const raw = sort.key === "price" ? data?.price : data?.change_pct;
     const n = raw == null ? Number.NaN : Number(raw);
@@ -203,16 +208,22 @@ function SortHeader({
   sort,
   onSort,
   num,
+  className,
 }: {
   label: string;
   col: SortKey;
   sort: SortState;
   onSort: (col: SortKey) => void;
   num?: boolean;
+  className?: string;
 }) {
   const active = sort.key === col;
   return (
-    <th scope="col" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={num ? "num" : undefined}>
+    <th
+      scope="col"
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+      className={[num ? "num" : "", className ?? ""].filter(Boolean).join(" ") || undefined}
+    >
       <button type="button" onClick={() => onSort(col)} className="inline-flex items-center gap-0.5 hover:text-primary">
         {label}
         <span aria-hidden className="w-2 text-[0.7em] text-muted">{active ? (sort.dir === "asc" ? "▲" : "▼") : ""}</span>
@@ -272,7 +283,7 @@ function WatchlistTable({
     setSort((s) =>
       s.key === col
         ? { key: col, dir: s.dir === "asc" ? "desc" : "asc" }
-        : { key: col, dir: col === "symbol" ? "asc" : "desc" },
+        : { key: col, dir: col === "symbol" || col === "sector" ? "asc" : "desc" },
     );
   const ordered = sortSymbols(watchlist.symbols, sort, bySymbol, insightBySymbol);
 
@@ -285,9 +296,11 @@ function WatchlistTable({
             <tr>
               <SortHeader label="Symbol" col="symbol" sort={sort} onSort={toggleSort} />
               <th scope="col" className="max-sm:hidden">Name</th>
+              <SortHeader label="Sector" col="sector" sort={sort} onSort={toggleSort} className="max-lg:hidden" />
               <th scope="col" className="max-md:hidden">1M</th>
               <SortHeader label="Price" col="price" sort={sort} onSort={toggleSort} num />
               <SortHeader label="Change" col="change" sort={sort} onSort={toggleSort} num />
+              <SortHeader label="Mkt cap" col="mktcap" sort={sort} onSort={toggleSort} num className="max-lg:hidden" />
               <SortHeader label="Signal" col="signal" sort={sort} onSort={toggleSort} num />
               <th scope="col" className="num"><span className="sr-only">Actions</span></th>
             </tr>
@@ -340,6 +353,9 @@ function WatchlistRow({
       <td className="max-w-56 truncate text-secondary max-sm:hidden" title={symbol.description}>
         {symbol.description}
       </td>
+      <td className="max-w-40 truncate text-xs text-secondary max-lg:hidden" title={insight?.industry ?? undefined}>
+        {insight?.industry ?? <span className="text-muted">—</span>}
+      </td>
       <td className="max-md:hidden">
         <Sparkline values={spark} label={`${symbol.display_symbol} last-month trend`} />
       </td>
@@ -373,6 +389,13 @@ function WatchlistRow({
           {symbol.price_note && <span className="sr-only">: {symbol.price_note}</span>}
         </td>
       )}
+      <td className="num max-lg:hidden">
+        {insight?.market_cap != null ? (
+          formatCompact(insight.market_cap, currency)
+        ) : (
+          <span className="text-muted">—</span>
+        )}
+      </td>
       <td className="num">
         <SignalCell label={insight?.signal_label ?? null} score={insight?.signal_score ?? null} />
       </td>

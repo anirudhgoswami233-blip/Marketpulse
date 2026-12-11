@@ -232,6 +232,30 @@ def test_watchlist_crud_and_isolation(client: TestClient) -> None:
     assert client.delete(f"/api/v1/watchlists/{created['id']}", headers=alice).status_code == 204
 
 
+def test_watchlist_insights_serves_sector_and_market_cap_from_cache(client: TestClient) -> None:
+    from app.services import screener_service
+
+    alice = register(client, "alice@example.com")
+    (default,) = client.get("/api/v1/watchlists", headers=alice).json()
+    client.post(f"/api/v1/watchlists/{default['id']}/items", headers=alice, json={"symbol": "AAPL"})
+
+    # Seed the shared fundamentals cache the way the screener would, then read it back through insights.
+    container: Container = client.app.state.container  # type: ignore[attr-defined]
+    snapshot = screener_service.FundamentalsSnapshot(
+        rows={
+            "AAPL": screener_service.Fundamentals(
+                industry="Technology", market_cap=Decimal("3100000"), fetched_at=datetime.now(UTC)
+            )
+        }
+    )
+    assert client.portal is not None
+    client.portal.call(screener_service.save_fundamentals, container.cache, snapshot)
+
+    (row,) = client.get(f"/api/v1/watchlists/{default['id']}/insights", headers=alice).json()
+    assert row["symbol"] == "AAPL"
+    assert row["industry"] == "Technology" and row["market_cap"] == "3100000"
+
+
 def test_bulk_quotes_report_per_symbol_status(client: TestClient, provider: FakeProvider) -> None:
     provider.quotes["AAPL"] = make_quote("AAPL", "250")
     results = client.get("/api/v1/quotes", params={"symbols": "AAPL,MSFT,VOD,ZZZZ"}).json()["results"]

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,10 +18,16 @@ from app.models import PriceBar, SignalRecord, Symbol, Watchlist, WatchlistItem
 from app.services.search_service import resolve_symbol
 from app.signals.engine import ENGINE_VERSION
 
+if TYPE_CHECKING:
+    from app.services.screener_service import Fundamentals
+
 MAX_NAME_LENGTH = 60
 SPARKLINE_SESSIONS = 30  # recent daily closes shown in the row sparkline
 SPARKLINE_LOOKBACK_DAYS = 55  # calendar days that comfortably cover that many trading sessions
 SIGNAL_MAX_AGE_DAYS = 7  # a stored signal older than this no longer describes the current chart
+# Fundamentals (sector/market cap) exist on the free tier only for US-listed equities and ETFs; forex
+# pairs and other listings have none, so we never spend a provider call trying to fetch them.
+FUNDAMENTALS_EXCHANGE = "US"
 
 
 @dataclass(frozen=True)
@@ -35,6 +43,8 @@ class WatchlistInsight:
     signal_label: str | None
     signal_score: int | None
     signal_date: date | None
+    industry: str | None = None
+    market_cap: Decimal | None = None
 
 
 def _clean_name(name: str) -> str:
@@ -172,12 +182,39 @@ async def remove_symbol(session: AsyncSession, user_id: int, watchlist_id: int, 
     await session.commit()
 
 
+async def fundamentals_candidates(session: AsyncSession, user_id: int, watchlist_id: int) -> list[str]:
+    """US-listed symbols on an owned watchlist — the only ones with free-tier fundamentals to fetch."""
+    return list(
+        (
+            await session.execute(
+                select(Symbol.symbol)
+                .join(WatchlistItem, WatchlistItem.symbol_id == Symbol.id)
+                .join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
+                .where(
+                    Watchlist.id == watchlist_id,
+                    Watchlist.user_id == user_id,
+                    Symbol.exchange_code == FUNDAMENTALS_EXCHANGE,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
 async def insights(
-    session: AsyncSession, user_id: int, watchlist_id: int, now: datetime | None = None
+    session: AsyncSession,
+    user_id: int,
+    watchlist_id: int,
+    now: datetime | None = None,
+    *,
+    fundamentals: Mapping[str, Fundamentals] | None = None,
 ) -> list[WatchlistInsight]:
-    """Per-symbol sparkline (recent stored daily closes) and latest stored signal for one owned watchlist.
-    DB-only: reads price_bars and signals, so it never calls a provider."""
+    """Per-symbol sparkline (recent stored daily closes), latest stored signal, and — when `fundamentals`
+    is supplied — sector (industry) and market cap for one owned watchlist. DB-only: reads price_bars and
+    signals and never calls a provider; fundamentals are read from the caller's shared-cache snapshot."""
     await _owned(session, user_id, watchlist_id)
+    facts = fundamentals or {}
     now = now or datetime.now(UTC)
     symbols = (
         (
@@ -225,6 +262,7 @@ async def insights(
     out: list[WatchlistInsight] = []
     for symbol in symbols:
         signal = latest_signal.get(symbol.id)
+        fact = facts.get(symbol.symbol)
         out.append(
             WatchlistInsight(
                 symbol=symbol.symbol,
@@ -232,6 +270,8 @@ async def insights(
                 signal_label=signal.label if signal else None,
                 signal_score=signal.score if signal else None,
                 signal_date=signal.signal_date if signal else None,
+                industry=fact.industry if fact else None,
+                market_cap=fact.market_cap if fact else None,
             )
         )
     return out
