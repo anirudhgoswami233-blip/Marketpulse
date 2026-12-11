@@ -71,6 +71,12 @@ Update this section if commands change.
   job) starts the refresh and rows fill in. The signals pass stops after 3 history failures in a row. The
   universe is `movers_universe` in `data/market_overview.json`; growing it costs 2 Finnhub calls/day and one
   Twelve Data credit/day per symbol.
+- **Watchlist insights** (`GET /watchlists/{id}/insights`, `watchlist_service.insights`): DB-only sparkline +
+  latest signal, plus sector (industry) and market cap read from the **shared** screener fundamentals cache
+  (`mp:screener:fundamentals`). Symbols already in the movers universe cost nothing; for off-universe US
+  symbols the route spawns a bounded (`WATCHLIST_FUNDAMENTALS_MAX`) background top-up via
+  `screener_service.refresh_watchlist_fundamentals`, which never stamps the screener's `completed_at` gate.
+  Forex/non-US listings have no free-tier fundamentals, so they're never fetched (`fundamentals_candidates`).
 - Stock-page extras are free-tier Finnhub: `/stock/recommendation`, `/stock/earnings`, `/stock/peers` (24h
   cache). `/stock/price-target` is premium (not used).
 - **News impact & reaction** (`signals/news_impact.py`, `signals/reactions.py`, `services/news_service.py`):

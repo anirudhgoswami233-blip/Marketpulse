@@ -74,6 +74,46 @@ async def test_insights_returns_sparkline_and_latest_signal(
     assert row.signal_date == date(2026, 12, 9)
 
 
+async def test_insights_attaches_sector_and_market_cap_from_fundamentals(
+    session_factory: async_sessionmaker[AsyncSession], user_and_watchlist: tuple[int, int]
+) -> None:
+    from app.services.screener_service import Fundamentals
+
+    user_id, wl_id = user_and_watchlist
+    facts = {"AAPL": Fundamentals(industry="Technology", market_cap=Decimal("3000000"), fetched_at=NOW)}
+    async with session_factory() as session:
+        rows = await watchlist_service.insights(session, user_id, wl_id, NOW, fundamentals=facts)
+    assert rows[0].industry == "Technology" and rows[0].market_cap == Decimal("3000000")
+
+
+async def test_insights_without_fundamentals_leaves_sector_and_cap_blank(
+    session_factory: async_sessionmaker[AsyncSession], user_and_watchlist: tuple[int, int]
+) -> None:
+    user_id, wl_id = user_and_watchlist
+    async with session_factory() as session:
+        rows = await watchlist_service.insights(session, user_id, wl_id, NOW)
+    assert rows[0].industry is None and rows[0].market_cap is None
+
+
+async def test_fundamentals_candidates_is_us_only_and_owner_scoped(
+    session_factory: async_sessionmaker[AsyncSession], user_and_watchlist: tuple[int, int]
+) -> None:
+    user_id, wl_id = user_and_watchlist
+    async with session_factory() as session:
+        # A forex pair on the list has no free-tier fundamentals, so it's never a fetch candidate.
+        await symbol_directory.upsert_symbols(session, "OANDA", [rec("EUR_USD", "Euro / US Dollar")])
+        await watchlist_service.add_symbol(session, SETTINGS, user_id, wl_id, "EUR_USD")
+        await session.commit()
+        candidates = await watchlist_service.fundamentals_candidates(session, user_id, wl_id)
+        other = await auth_service.register(
+            session, SETTINGS, "z@example.com", "password123", "Z", "UTC", date(1990, 1, 1)
+        )
+        await session.commit()
+        none_for_other = await watchlist_service.fundamentals_candidates(session, other.id, wl_id)
+    assert candidates == ["AAPL"]  # US equity only, forex excluded
+    assert none_for_other == []  # not this user's watchlist
+
+
 async def test_insights_is_owner_scoped(
     session_factory: async_sessionmaker[AsyncSession], user_and_watchlist: tuple[int, int]
 ) -> None:

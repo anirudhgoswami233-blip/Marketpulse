@@ -135,7 +135,7 @@ describe("WatchlistsView", () => {
     expect(within(table).getByText(/London Stock Exchange listings/)).toBeTruthy(); // reason for screen readers
   });
 
-  it("renders the sparkline and signal from the insights endpoint", async () => {
+  it("renders the sparkline, signal, sector and market cap from the insights endpoint", async () => {
     const list: Watchlist = { id: 1, name: "My watchlist", created_at: "2026-10-19T10:00:00Z", symbols: [AAPL] };
     mockApi({
       ...refresh,
@@ -147,6 +147,8 @@ describe("WatchlistsView", () => {
           signal_label: "Bullish signals",
           signal_score: 40,
           signal_date: "2026-12-09",
+          industry: "Technology",
+          market_cap: "3100000000000",
         },
       ]),
       "GET /api/v1/quotes": json({ results: [{ symbol: "AAPL", quote: quoteEnvelope("AAPL", "250.5"), error: null }] }),
@@ -155,6 +157,8 @@ describe("WatchlistsView", () => {
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("img", { name: /AAPL last-month trend/ })).toBeTruthy();
     expect(await within(table).findByText(/\+40/)).toBeTruthy(); // bullish signal score
+    expect(within(table).getByText("Technology")).toBeTruthy(); // sector column
+    expect(within(table).getByText(/3\.1T|\$3\.1T/)).toBeTruthy(); // market-cap column, compact
   });
 
   it("shows the empty state and surfaces API errors from actions", async () => {

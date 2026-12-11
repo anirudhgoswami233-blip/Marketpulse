@@ -31,6 +31,10 @@ FUNDAMENTALS_KEY = "mp:screener:fundamentals"
 FUNDAMENTALS_TTL_S = 7 * 24 * 3600
 FUNDAMENTALS_MAX_AGE = timedelta(hours=24)
 SAVE_EVERY = 5
+# Cap on how many watchlist symbols one background top-up fetches, so a big list can't fan out unbounded;
+# the rest fill in on the next view. Symbols already fresh in the shared cache (e.g. universe members) cost
+# nothing, so in practice this only bites on long lists of off-universe symbols.
+WATCHLIST_FUNDAMENTALS_MAX = 30
 # A stored signal older than this isn't shown: it no longer describes the current chart.
 SIGNAL_MAX_AGE_DAYS = 7
 UNIVERSE_EXCHANGE = "US"
@@ -77,24 +81,26 @@ def needs_refresh(snapshot: FundamentalsSnapshot, now: datetime) -> bool:
     return snapshot.completed_at is None or now - snapshot.completed_at > FUNDAMENTALS_MAX_AGE
 
 
-async def refresh_fundamentals(
-    provider: MarketDataProvider, cache: CacheBackend, symbols: list[str] | None = None
-) -> FundamentalsSnapshot:
-    """Fetch profile + key metrics for every universe symbol at background priority (the limiter spreads
-    the calls out). A symbol whose calls both fail keeps its previous row."""
-    symbols = symbols if symbols is not None else universe()
-    snapshot = await load_fundamentals(cache)
+async def _fetch_into(
+    provider: MarketDataProvider,
+    cache: CacheBackend,
+    symbols: list[str],
+    snapshot: FundamentalsSnapshot,
+) -> None:
+    """Fetch profile + key metrics for each symbol at background priority (the limiter spreads the calls
+    out), writing rows into `snapshot` and saving every few so a warming page fills in. A symbol whose
+    calls both fail keeps its previous row. Does not set `completed_at` — the caller owns that."""
     with background_priority():
         for index, symbol in enumerate(symbols, start=1):
             profile = metrics = None
             try:
                 profile = (await provider.get_company_profile(symbol)).data
             except ProviderError as exc:
-                logger.info("Screener: profile for %s unavailable: %s", symbol, exc)
+                logger.info("Fundamentals: profile for %s unavailable: %s", symbol, exc)
             try:
                 metrics = (await provider.get_key_metrics(symbol)).data
             except ProviderError as exc:
-                logger.info("Screener: metrics for %s unavailable: %s", symbol, exc)
+                logger.info("Fundamentals: metrics for %s unavailable: %s", symbol, exc)
             if profile is not None or metrics is not None:
                 snapshot.rows[symbol] = Fundamentals(
                     name=profile.name if profile else None,
@@ -109,9 +115,40 @@ async def refresh_fundamentals(
                     fetched_at=datetime.now(UTC),
                 )
             if index % SAVE_EVERY == 0:
-                await save_fundamentals(cache, snapshot)  # let the page fill in during the first warm-up
+                await save_fundamentals(cache, snapshot)
+
+
+async def refresh_fundamentals(
+    provider: MarketDataProvider, cache: CacheBackend, symbols: list[str] | None = None
+) -> FundamentalsSnapshot:
+    """Refresh the screener universe's fundamentals and stamp `completed_at` (the daily-refresh gate)."""
+    symbols = symbols if symbols is not None else universe()
+    snapshot = await load_fundamentals(cache)
+    await _fetch_into(provider, cache, symbols, snapshot)
     snapshot.completed_at = datetime.now(UTC)
     await save_fundamentals(cache, snapshot)
+    return snapshot
+
+
+def fundamentals_stale(snapshot: FundamentalsSnapshot, symbols: list[str], now: datetime) -> list[str]:
+    """Which of `symbols` have no fundamentals row yet, or one older than FUNDAMENTALS_MAX_AGE."""
+    return [
+        s
+        for s in symbols
+        if (row := snapshot.rows.get(s)) is None or now - row.fetched_at > FUNDAMENTALS_MAX_AGE
+    ]
+
+
+async def refresh_watchlist_fundamentals(
+    provider: MarketDataProvider, cache: CacheBackend, symbols: list[str]
+) -> FundamentalsSnapshot:
+    """Top up fundamentals for watchlist symbols into the SHARED cache, reusing rows the screener already
+    fetched. Never sets `completed_at`, so it can't disturb the screener's daily-refresh gating. The caller
+    passes only the missing/stale symbols; this caps the batch so a long list can't fan out unbounded."""
+    snapshot = await load_fundamentals(cache)
+    if symbols:
+        await _fetch_into(provider, cache, symbols[:WATCHLIST_FUNDAMENTALS_MAX], snapshot)
+        await save_fundamentals(cache, snapshot)
     return snapshot
 
 
