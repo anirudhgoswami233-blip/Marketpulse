@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { NAV_GROUPS } from "@/components/layout/MainNav";
 import { api, toApiError } from "@/lib/api";
 import type { SymbolInfo } from "@/types/api";
 
@@ -12,10 +13,20 @@ const DEBOUNCE_MS = 250;
 type Result = { kind: "results"; results: SymbolInfo[] } | { kind: "error"; message: string };
 type State = { kind: "idle" } | { kind: "loading" } | Result;
 
+type PageOption = { type: "page"; href: string; label: string; group: string };
+type SymbolOption = { type: "symbol"; item: SymbolInfo };
+type Option = PageOption | SymbolOption;
+
+// Flat list of navigable pages, built once from the nav — the palette's "go to page" entries.
+const PAGES: PageOption[] = NAV_GROUPS.flatMap((group) =>
+  group.links.map((link) => ({ type: "page", href: link.href, label: link.label, group: group.label })),
+);
+
 /**
- * Header search: queries our symbol directory (never the data provider) as you type. By default picking a
- * result opens its stock page; pass `onSelect` to use it as a picker instead (e.g. "add to watchlist").
- * `globalShortcut` makes ⌘K / Ctrl-K focus this input from anywhere — use it for the one header search only.
+ * Header search / command palette: queries our symbol directory (never the data provider) as you type.
+ * By default picking a result opens its stock page; pass `onSelect` to use it as a picker instead
+ * (e.g. "add to watchlist"). `globalShortcut` makes ⌘K / Ctrl-K open it from anywhere and turns it into a
+ * command palette — matching pages are listed alongside symbol matches — so use it for the one header search.
  */
 export function SearchBox({
   autoFocus = false,
@@ -78,7 +89,7 @@ export function SearchBox({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // ⌘K / Ctrl-K focuses the header search from anywhere.
+  // ⌘K / Ctrl-K opens the header palette from anywhere.
   useEffect(() => {
     if (!globalShortcut) return;
     const onKey = (event: KeyboardEvent) => {
@@ -92,29 +103,64 @@ export function SearchBox({
     return () => window.removeEventListener("keydown", onKey);
   }, [globalShortcut]);
 
-  const results = state.kind === "results" ? state.results : [];
+  // Stable reference (unlike a fresh `[]` each render) so the options memo below only recomputes on change.
+  const results = useMemo<SymbolInfo[]>(
+    () => (result?.key === requestKey && result.value.kind === "results" ? result.value.results : []),
+    [result, requestKey],
+  );
+
+  // In command mode (the header), matching pages lead the list; with no query every page is offered.
+  const pageOptions = useMemo<PageOption[]>(() => {
+    if (!globalShortcut) return [];
+    const needle = q.toLowerCase();
+    if (!needle) return PAGES;
+    return PAGES.filter(
+      (p) => p.label.toLowerCase().includes(needle) || p.group.toLowerCase().includes(needle),
+    );
+  }, [globalShortcut, q]);
+
+  const options: Option[] = useMemo(
+    () => [...pageOptions, ...results.map((item): SymbolOption => ({ type: "symbol", item }))],
+    [pageOptions, results],
+  );
+
+  // Command mode shows the dropdown on focus (to offer pages); picker/plain mode only once there's a query.
+  const showDropdown = open && (globalShortcut || q.length > 0);
+
+  const goPage = (href: string) => {
+    setOpen(false);
+    setQuery("");
+    setActive(-1);
+    router.push(href);
+  };
 
   const go = (symbol: SymbolInfo) => {
     setOpen(false);
     setQuery("");
+    setActive(-1);
     if (onSelect) onSelect(symbol);
     else router.push(`/stock/${encodeURIComponent(symbol.symbol)}`);
+  };
+
+  const choose = (option: Option) => {
+    if (option.type === "page") goPage(option.href);
+    else go(option.item);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setOpen(true);
-      setActive((i) => Math.min(i + 1, results.length - 1));
+      setActive((i) => Math.min(i + 1, options.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActive((i) => Math.max(i - 1, -1));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (active >= 0 && results[active]) go(results[active]);
-      else if (query.trim() && !onSelect) {
+      if (active >= 0 && options[active]) choose(options[active]);
+      else if (q && !onSelect) {
         setOpen(false);
-        router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+        router.push(`/search?q=${encodeURIComponent(q)}`);
       }
     } else if (event.key === "Escape") {
       setOpen(false);
@@ -127,7 +173,7 @@ export function SearchBox({
         ref={inputRef}
         type="search"
         role="combobox"
-        aria-expanded={open && query.trim().length > 0}
+        aria-expanded={showDropdown}
         aria-controls={listId}
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         aria-label={label}
@@ -150,12 +196,40 @@ export function SearchBox({
           {shortcutHint}
         </kbd>
       )}
-      {open && query.trim() && (
+      {showDropdown && (
         <div
           id={listId}
           role="listbox"
           className="absolute z-20 mt-1 w-full overflow-hidden rounded-sm border border-border-strong bg-surface"
         >
+          {pageOptions.length > 0 && (
+            <>
+              <div className="section-label px-2.5 pt-2 pb-1">Pages</div>
+              {pageOptions.map((page, index) => {
+                const className = `flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left text-[13px] ${
+                  index === active ? "bg-surface-2" : "hover:bg-surface-2"
+                }`;
+                return (
+                  <Link
+                    key={page.href}
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={index === active}
+                    className={className}
+                    href={page.href}
+                    onClick={() => {
+                      setOpen(false);
+                      setQuery("");
+                      setActive(-1);
+                    }}
+                  >
+                    <span className="min-w-0 truncate font-medium text-primary">{page.label}</span>
+                    <span className="shrink-0 text-2xs text-muted">{page.group} · Page</span>
+                  </Link>
+                );
+              })}
+            </>
+          )}
           {state.kind === "loading" && (
             <div role="status" className="px-2.5 py-2 text-[13px] text-secondary">
               Searching…
@@ -173,10 +247,14 @@ export function SearchBox({
               </button>
             </div>
           )}
-          {state.kind === "results" && results.length === 0 && (
-            <div className="px-2.5 py-2 text-[13px] text-secondary">No matches for “{query.trim()}”.</div>
+          {state.kind === "results" && results.length === 0 && pageOptions.length === 0 && (
+            <div className="px-2.5 py-2 text-[13px] text-secondary">No matches for “{q}”.</div>
           )}
-          {results.map((item, index) => {
+          {results.length > 0 && globalShortcut && (
+            <div className="section-label px-2.5 pt-2 pb-1">Symbols</div>
+          )}
+          {results.map((item, i) => {
+            const index = pageOptions.length + i;
             const className = `flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left text-[13px] ${
               index === active ? "bg-surface-2" : "hover:bg-surface-2"
             }`;
@@ -209,6 +287,7 @@ export function SearchBox({
                 onClick={() => {
                   setOpen(false);
                   setQuery("");
+                  setActive(-1);
                 }}
               >
                 {content}
