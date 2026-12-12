@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { formatChange, formatMoney, formatNumber, formatPrice } from "@/lib/format";
 import { liveTotals, revaluePosition, sectorAllocation, type AllocationSlice } from "@/lib/portfolio";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { Portfolio, PortfolioHistory, Trade } from "@/types/api";
+import type { Portfolio, PortfolioHistory, PortfolioSnapshot, Trade } from "@/types/api";
 
 export function PortfolioView() {
   const { authRequest } = useAuth();
@@ -88,11 +88,18 @@ export function PortfolioView() {
 
 function Holdings({ portfolio }: { portfolio: Portfolio }) {
   const { trades } = useSharedLiveQuotes();
-  const history = useAuthedQuery<PortfolioHistory>("/api/v1/portfolio/history");
+  // The endpoint returns { snapshots, benchmark }, but an older backend served a bare snapshot array.
+  // Accept both so a frontend/backend deploy skew never white-screens the page.
+  const history = useAuthedQuery<PortfolioHistory | PortfolioSnapshot[]>("/api/v1/portfolio/history");
   const positions = portfolio.positions.map((p) => revaluePosition(p, trades[p.symbol]));
   const totals = liveTotals(portfolio, positions);
   const ccy = portfolio.base_currency;
-  const ready = history.state.kind === "ready" ? history.state.data : null;
+  const raw = history.state.kind === "ready" ? history.state.data : null;
+  const ready: PortfolioHistory | null = raw
+    ? Array.isArray(raw)
+      ? { snapshots: raw, benchmark: null }
+      : raw
+    : null;
   const equityPoints = ready ? ready.snapshots.map((s) => ({ date: s.date, value: Number(s.equity) })) : [];
   const benchmark = ready?.benchmark
     ? {

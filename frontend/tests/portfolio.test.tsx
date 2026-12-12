@@ -330,6 +330,24 @@ describe("PortfolioView", () => {
     expect(screen.getByText("+0.80%")).toBeTruthy(); // benchmark return
   });
 
+  it("tolerates an older backend that returns a bare snapshot array", async () => {
+    // During a frontend/backend deploy skew the history endpoint may still return the pre-benchmark shape.
+    mockApi({
+      ...refresh,
+      "GET /api/v1/portfolio": json({ ...portfolio, positions: [] }),
+      "GET /api/v1/portfolio/trades": json([]),
+      "GET /api/v1/portfolio/history": json([
+        { date: "2026-12-08", equity: "100000", cash: "100000", invested: "0", realized_pnl: "0" },
+        { date: "2026-12-09", equity: "100500", cash: "99000", invested: "1500", realized_pnl: "0" },
+      ]),
+    });
+    renderWithAuth(<PortfolioView />);
+    // No benchmark overlay, but the equity curve (and its data table) still render instead of crashing.
+    const table = await screen.findByRole("table", { name: /Daily equity/ });
+    expect(within(table).getByText(/100,500\.00/)).toBeTruthy();
+    expect(screen.queryByText("S&P 500 (SPY)")).toBeNull();
+  });
+
   it("shows an empty state with a pointer to trading", async () => {
     mockApi({
       ...refresh,
