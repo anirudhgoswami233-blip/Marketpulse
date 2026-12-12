@@ -106,6 +106,7 @@ class PositionOut(BaseModel):
     cost_basis: Decimal
     unrealized_pnl: Decimal | None
     unrealized_pnl_pct: Decimal | None
+    industry: str | None = None  # Finnhub sector/industry classification (for allocation); US equities only
 
 
 class PortfolioOut(BaseModel):

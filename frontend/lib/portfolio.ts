@@ -47,3 +47,45 @@ export function liveTotals(portfolio: Portfolio, positions: LivePosition[]): Liv
   const totalReturn = equity - starting;
   return { equity, marketValue, totalReturn, totalReturnPct: starting ? (totalReturn / starting) * 100 : null };
 }
+
+export interface AllocationSlice {
+  /** Sector name, the literal "Cash", or "Unclassified" for positions with no sector yet. */
+  label: string;
+  value: number;
+  pct: number; // share of total equity, 0–100
+  kind: "sector" | "cash" | "unclassified";
+}
+
+const UNCLASSIFIED = "Unclassified";
+const CASH = "Cash";
+
+/**
+ * Portfolio value split by sector (industry), plus a Cash slice, over total equity — so the slices sum to
+ * 100%. Each position counts at its live market value (cost basis when it can't be priced, matching the
+ * totals). Slices are sorted largest first; Cash sorts within that order, Unclassified always sits last.
+ */
+export function sectorAllocation(cash: number, positions: LivePosition[]): AllocationSlice[] {
+  const bySector = new Map<string, number>();
+  for (const p of positions) {
+    const value = p.marketValue ?? Number(p.position.cost_basis);
+    if (!Number.isFinite(value) || value <= 0) continue;
+    const label = p.position.industry?.trim() || UNCLASSIFIED;
+    bySector.set(label, (bySector.get(label) ?? 0) + value);
+  }
+  const total = cash + [...bySector.values()].reduce((a, b) => a + b, 0);
+  if (total <= 0) return [];
+
+  const slices: AllocationSlice[] = [...bySector].map(([label, value]) => ({
+    label,
+    value,
+    pct: (value / total) * 100,
+    kind: label === UNCLASSIFIED ? ("unclassified" as const) : ("sector" as const),
+  }));
+  if (cash > 0) slices.push({ label: CASH, value: cash, pct: (cash / total) * 100, kind: "cash" });
+
+  return slices.sort((a, b) => {
+    if (a.kind === "unclassified") return 1; // Unclassified always last
+    if (b.kind === "unclassified") return -1;
+    return b.value - a.value;
+  });
+}

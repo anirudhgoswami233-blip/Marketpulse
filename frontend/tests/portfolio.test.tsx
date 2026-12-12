@@ -5,7 +5,7 @@ import { PortfolioView } from "@/components/portfolio/PortfolioView";
 import { WatchlistsView } from "@/components/portfolio/WatchlistsView";
 import { WhatMatters } from "@/components/portfolio/WhatMatters";
 import { TradePanel } from "@/components/stock/StockActions";
-import { liveTotals, revaluePosition } from "@/lib/portfolio";
+import { liveTotals, revaluePosition, sectorAllocation } from "@/lib/portfolio";
 import type { Portfolio, Position, SymbolInfo, Watchlist } from "@/types/api";
 import { SESSION, json, mockApi, renderWithAuth } from "./helpers";
 
@@ -225,6 +225,7 @@ const position: Position = {
   cost_basis: "1000",
   unrealized_pnl: "100",
   unrealized_pnl_pct: "10",
+  industry: "Technology",
 };
 const portfolio: Portfolio = {
   id: 1,
@@ -251,6 +252,24 @@ describe("live portfolio maths", () => {
     const unpriced = revaluePosition({ ...position, last_price: null }, undefined);
     expect(liveTotals(portfolio, [unpriced]).equity).toBe(100000);
   });
+
+  it("splits allocation by sector plus cash, summing to 100%, Unclassified last", () => {
+    const tech = revaluePosition({ ...position, symbol: "AAPL", industry: "Technology" }, undefined); // 1100
+    const bank = revaluePosition(
+      { ...position, symbol: "JPM", industry: "Banking", market_value: "900", last_price: "90", cost_basis: "800" },
+      undefined,
+    ); // 900
+    const none = revaluePosition(
+      { ...position, symbol: "ZZZ", industry: null, market_value: "500", last_price: "50", cost_basis: "500" },
+      undefined,
+    ); // 500, no sector
+    const slices = sectorAllocation(2500, [bank, tech, none]); // total equity 5000
+    expect(slices.map((s) => s.label)).toEqual(["Cash", "Technology", "Banking", "Unclassified"]);
+    expect(slices.find((s) => s.label === "Cash")?.pct).toBeCloseTo(50);
+    expect(slices.find((s) => s.label === "Technology")?.pct).toBeCloseTo(22);
+    expect(slices.find((s) => s.label === "Unclassified")?.kind).toBe("unclassified");
+    expect(slices.reduce((sum, s) => sum + s.pct, 0)).toBeCloseTo(100);
+  });
 });
 
 describe("PortfolioView", () => {
@@ -268,6 +287,10 @@ describe("PortfolioView", () => {
     const positions = screen.getByRole("table", { name: "Open positions" });
     expect(within(positions).getByText(/1,100\.00/)).toBeTruthy();
     expect(await screen.findByRole("table", { name: /Trade history/ })).toBeTruthy();
+    // Allocation card splits the one Technology position against cash (Cash appears here and as a stat).
+    expect(screen.getByText("Allocation")).toBeTruthy();
+    expect(screen.getByText("Technology")).toBeTruthy();
+    expect(screen.getAllByText("Cash").length).toBeGreaterThanOrEqual(2);
   });
 
   it("shows an empty state with a pointer to trading", async () => {

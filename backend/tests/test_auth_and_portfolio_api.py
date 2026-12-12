@@ -310,6 +310,36 @@ def test_trading_flow(client: TestClient, provider: FakeProvider) -> None:
     assert client.get("/api/v1/portfolio/trades", headers=headers).json() == []
 
 
+def test_portfolio_positions_carry_sector_from_fundamentals_cache(
+    client: TestClient, provider: FakeProvider
+) -> None:
+    from app.services import screener_service
+
+    headers = register(client)
+    provider.quotes["AAPL"] = make_quote("AAPL", "200")
+    client.post(
+        "/api/v1/portfolio/orders", headers=headers, json={"symbol": "AAPL", "side": "buy", "quantity": "1"}
+    )
+
+    # Before any fundamentals are cached, the position has no sector (the background top-up is off in tests).
+    (before,) = client.get("/api/v1/portfolio", headers=headers).json()["positions"]
+    assert before["industry"] is None
+
+    container: Container = client.app.state.container  # type: ignore[attr-defined]
+    snapshot = screener_service.FundamentalsSnapshot(
+        rows={
+            "AAPL": screener_service.Fundamentals(
+                industry="Technology", market_cap=Decimal("3000000"), fetched_at=datetime.now(UTC)
+            )
+        }
+    )
+    assert client.portal is not None
+    client.portal.call(screener_service.save_fundamentals, container.cache, snapshot)
+
+    (after,) = client.get("/api/v1/portfolio", headers=headers).json()["positions"]
+    assert after["industry"] == "Technology"
+
+
 def test_portfolio_requires_auth(client: TestClient) -> None:
     assert client.get("/api/v1/portfolio").status_code == 401
     assert (
