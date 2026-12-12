@@ -11,7 +11,7 @@ import { ErrorState, LocalTime, StaleBadge } from "@/components/ui/status";
 import { toApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatChange, formatMoney, formatNumber, formatPrice } from "@/lib/format";
-import { liveTotals, revaluePosition } from "@/lib/portfolio";
+import { liveTotals, revaluePosition, sectorAllocation, type AllocationSlice } from "@/lib/portfolio";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
 import type { Portfolio, Trade } from "@/types/api";
 
@@ -108,6 +108,9 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
           Some positions couldn&apos;t be priced right now and are counted at cost.
         </p>
       )}
+      {positions.length > 0 && (
+        <SectorAllocation slices={sectorAllocation(Number(portfolio.cash), positions)} ccy={ccy} />
+      )}
       <Card title="Positions" flush>
         {positions.length === 0 ? (
           <div className="p-3">
@@ -171,6 +174,34 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
         )}
       </Card>
     </>
+  );
+}
+
+function SectorAllocation({ slices, ccy }: { slices: AllocationSlice[]; ccy: string }) {
+  if (slices.length === 0) return null;
+  const fill = (kind: AllocationSlice["kind"]) =>
+    kind === "cash" ? "bg-border-strong" : kind === "unclassified" ? "bg-border" : "bg-primary";
+  return (
+    <Card title="Allocation" flush>
+      <ul className="divide-y divide-border">
+        {slices.map((s) => (
+          <li key={s.label} className="px-3 py-2">
+            <div className="flex items-baseline justify-between gap-2 text-[13px]">
+              <span className={`min-w-0 truncate ${s.kind === "cash" ? "text-secondary" : "text-primary"}`}>
+                {s.label}
+              </span>
+              <span className="tabular flex shrink-0 items-baseline gap-2">
+                <span className="text-secondary">{formatMoney(s.value, ccy)}</span>
+                <span className="w-12 text-right font-medium text-primary">{s.pct.toFixed(1)}%</span>
+              </span>
+            </div>
+            <div aria-hidden className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-surface-2">
+              <div className={`h-full ${fill(s.kind)}`} style={{ width: `${Math.max(s.pct, 0.5)}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

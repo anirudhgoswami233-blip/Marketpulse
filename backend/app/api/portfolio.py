@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -57,7 +58,7 @@ def _watchlist_fundamentals_task(watchlist_id: int) -> str:
     return f"watchlist-fundamentals:{watchlist_id}"
 
 
-async def _run_watchlist_fundamentals(container: Container, symbols: list[str]) -> None:
+async def _run_fundamentals_topup(container: Container, symbols: list[str]) -> None:
     await screener_service.refresh_watchlist_fundamentals(
         container.providers.reference, container.cache, symbols
     )
@@ -79,7 +80,7 @@ async def watchlist_insights(
     stale = screener_service.fundamentals_stale(snapshot, candidates, now)
     name = _watchlist_fundamentals_task(watchlist_id)
     if container.settings.enable_background_jobs and stale and not container.is_running(name):
-        container.spawn(_run_watchlist_fundamentals(container, stale), name=name)
+        container.spawn(_run_fundamentals_topup(container, stale), name=name)
 
     return [
         WatchlistInsightOut(
@@ -206,7 +207,9 @@ async def bulk_quotes(
     return BulkQuotes(results=list(await asyncio.gather(*(one(c) for c in requested))))
 
 
-def _portfolio_out(view: PortfolioView) -> PortfolioOut:
+def _portfolio_out(
+    view: PortfolioView, fundamentals: Mapping[str, screener_service.Fundamentals]
+) -> PortfolioOut:
     p, totals = view.portfolio, view.totals
     return PortfolioOut(
         id=p.id,
@@ -234,6 +237,7 @@ def _portfolio_out(view: PortfolioView) -> PortfolioOut:
                 cost_basis=pos.holding.quantity * pos.holding.avg_cost,
                 unrealized_pnl=pos.valuation.unrealized_pnl if pos.valuation else None,
                 unrealized_pnl_pct=pos.valuation.unrealized_pnl_pct if pos.valuation else None,
+                industry=(f.industry if (f := fundamentals.get(pos.symbol.symbol)) else None),
             )
             for pos in view.positions
         ],
@@ -242,13 +246,33 @@ def _portfolio_out(view: PortfolioView) -> PortfolioOut:
     )
 
 
+def _portfolio_fundamentals_task(portfolio_id: int) -> str:
+    return f"portfolio-fundamentals:{portfolio_id}"
+
+
 @router.get("/portfolio", response_model=PortfolioOut)
 async def get_portfolio(user: CurrentUser, session: SessionDep, container: ContainerDep) -> PortfolioOut:
+    """Valued portfolio plus each US position's sector (industry) for the allocation view. Sector comes
+    from the shared fundamentals cache (reusing the screener's rows); a bounded background top-up fills any
+    missing/stale US positions. Zero cost for symbols the screener already tracks."""
+    now = datetime.now(UTC)
     portfolio = await trading_service.get_portfolio(session, user.id)
     view = await trading_service.value_portfolio(
         session, container.providers.quotes, container.hub, portfolio
     )
-    return _portfolio_out(view)
+
+    snapshot = await screener_service.load_fundamentals(container.cache)
+    us_symbols = [
+        pos.symbol.symbol
+        for pos in view.positions
+        if pos.symbol.exchange_code == watchlist_service.FUNDAMENTALS_EXCHANGE
+    ]
+    stale = screener_service.fundamentals_stale(snapshot, us_symbols, now)
+    name = _portfolio_fundamentals_task(portfolio.id)
+    if container.settings.enable_background_jobs and stale and not container.is_running(name):
+        container.spawn(_run_fundamentals_topup(container, stale), name=name)
+
+    return _portfolio_out(view, snapshot.rows)
 
 
 @router.post("/portfolio/orders", response_model=TradeOut, status_code=status.HTTP_201_CREATED)
@@ -277,7 +301,7 @@ async def reset_portfolio(user: CurrentUser, session: SessionDep, container: Con
     view = await trading_service.value_portfolio(
         session, container.providers.quotes, container.hub, portfolio
     )
-    return _portfolio_out(view)
+    return _portfolio_out(view, {})  # reset clears all positions, so there's no sector to attach
 
 
 def _trade_out(trade: Trade, symbol: Symbol) -> TradeOut:

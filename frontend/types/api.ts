@@ -383,6 +383,7 @@ export interface Position {
   cost_basis: DecimalString;
   unrealized_pnl: DecimalString | null;
   unrealized_pnl_pct: DecimalString | null;
+  industry: string | null; // Finnhub sector/industry classification (for allocation); US equities only
 }
 
 export interface Portfolio {
