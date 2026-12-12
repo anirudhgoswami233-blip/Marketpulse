@@ -386,6 +386,14 @@ export interface Position {
   industry: string | null; // Finnhub sector/industry classification (for allocation); US equities only
 }
 
+export interface PortfolioSnapshot {
+  date: string; // YYYY-MM-DD
+  equity: DecimalString;
+  cash: DecimalString;
+  invested: DecimalString;
+  realized_pnl: DecimalString;
+}
+
 export interface Portfolio {
   id: number;
   name: string;

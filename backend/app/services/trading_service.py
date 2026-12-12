@@ -18,7 +18,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, NotFound, ProviderError, ValidationFailed
-from app.models import Portfolio, Position, Symbol, Trade
+from app.models import Portfolio, PortfolioSnapshot, Position, Symbol, Trade
 from app.providers.base import MarketDataProvider, Quote
 from app.services import quote_service
 from app.services.portfolio_math import (
@@ -212,6 +212,8 @@ async def reset_portfolio(session: AsyncSession, user_id: int, portfolio_id: int
     portfolio = await get_portfolio(session, user_id, portfolio_id)
     await session.execute(delete(Trade).where(Trade.portfolio_id == portfolio.id))
     await session.execute(delete(Position).where(Position.portfolio_id == portfolio.id))
+    # A reset is a fresh start, so the old equity curve shouldn't bleed into the new one.
+    await session.execute(delete(PortfolioSnapshot).where(PortfolioSnapshot.portfolio_id == portfolio.id))
     portfolio.cash = portfolio.starting_cash
     portfolio.version += 1
     await session.commit()

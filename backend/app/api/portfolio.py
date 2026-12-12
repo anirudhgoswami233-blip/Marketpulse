@@ -15,6 +15,7 @@ from app.schemas.portfolio import (
     BulkQuotes,
     OrderIn,
     PortfolioOut,
+    PortfolioSnapshotOut,
     PositionOut,
     QuoteResult,
     TradeOut,
@@ -26,6 +27,7 @@ from app.schemas.portfolio import (
 )
 from app.services import (
     news_digest_service,
+    portfolio_history_service,
     quote_service,
     screener_service,
     trading_service,
@@ -293,6 +295,26 @@ async def list_trades(
 ) -> list[TradeOut]:
     portfolio = await trading_service.get_portfolio(session, user.id)
     return [_trade_out(t, s) for t, s in await trading_service.list_trades(session, portfolio, limit)]
+
+
+@router.get("/portfolio/history", response_model=list[PortfolioSnapshotOut])
+async def portfolio_history(
+    user: CurrentUser, session: SessionDep, days: Annotated[int, Query(ge=1, le=1826)] = 365
+) -> list[PortfolioSnapshotOut]:
+    """Daily equity points for the P&L-over-time chart (oldest first). Recorded by the
+    `portfolio_snapshots` job from stored closes, so this adds no provider calls."""
+    portfolio = await trading_service.get_portfolio(session, user.id)
+    snapshots = await portfolio_history_service.get_history(session, portfolio.id, days)
+    return [
+        PortfolioSnapshotOut(
+            date=s.date,
+            equity=s.equity,
+            cash=s.cash,
+            invested=s.invested,
+            realized_pnl=s.realized_pnl,
+        )
+        for s in snapshots
+    ]
 
 
 @router.post("/portfolio/reset", response_model=PortfolioOut)

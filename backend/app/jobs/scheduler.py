@@ -52,6 +52,18 @@ def build_scheduler(container: Container) -> AsyncIOScheduler:
         max_instances=1,
         coalesce=True,
     )
+    # Portfolio equity snapshots for the P&L chart. DB-only (values from stored closes) and idempotent per
+    # trading day, so a 6-hourly cadence is plenty; the startup run seeds a first point for a fresh install.
+    scheduler.add_job(
+        run_exclusive,
+        "interval",
+        hours=6,
+        args=[container, "portfolio_snapshots"],
+        id="portfolio_snapshots",
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+    )
     # Screener fundamentals (daily) and universe signals. No run at startup, for the same reason as forex
     # below: the first /screener request starts it instead.
     scheduler.add_job(

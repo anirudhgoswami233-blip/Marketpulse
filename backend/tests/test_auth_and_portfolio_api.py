@@ -1,14 +1,16 @@
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.api.auth import REFRESH_COOKIE
 from app.container import Container
 from app.main import create_app
+from app.models import PortfolioSnapshot, User
 from tests.api_helpers import file_db, make_settings, prepare
 from tests.fakes import FakeProvider, make_quote
 
@@ -308,6 +310,38 @@ def test_trading_flow(client: TestClient, provider: FakeProvider) -> None:
     reset = client.post("/api/v1/portfolio/reset", headers=headers).json()
     assert Decimal(reset["cash"]) == Decimal("100000") and reset["positions"] == []
     assert client.get("/api/v1/portfolio/trades", headers=headers).json() == []
+
+
+def test_portfolio_history_endpoint_returns_recorded_snapshots(client: TestClient) -> None:
+    from app.services import trading_service
+
+    headers = register(client)
+    container: Container = client.app.state.container  # type: ignore[attr-defined]
+    assert client.portal is not None
+
+    async def seed() -> None:
+        async with container.session_factory() as session:
+            user = (await session.execute(select(User))).scalars().first()
+            assert user is not None
+            portfolio = await trading_service.get_portfolio(session, user.id)
+            session.add(
+                PortfolioSnapshot(
+                    portfolio_id=portfolio.id,
+                    date=date(2026, 12, 8),
+                    equity=Decimal("100500"),
+                    cash=Decimal("99000"),
+                    invested=Decimal("1500"),
+                    realized_pnl=Decimal("0"),
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await session.commit()
+
+    assert client.get("/api/v1/portfolio/history", headers=headers).json() == []  # empty before any snapshot
+    client.portal.call(seed)
+    history = client.get("/api/v1/portfolio/history", headers=headers).json()
+    assert len(history) == 1 and history[0]["date"] == "2026-12-08"
+    assert Decimal(history[0]["equity"]) == Decimal("100500")
 
 
 def test_portfolio_positions_carry_sector_from_fundamentals_cache(
