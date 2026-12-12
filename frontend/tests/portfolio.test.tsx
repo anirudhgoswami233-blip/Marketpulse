@@ -277,7 +277,7 @@ describe("PortfolioView", () => {
     mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json(portfolio),
-      "GET /api/v1/portfolio/history": json([]),
+      "GET /api/v1/portfolio/history": json({ snapshots: [], benchmark: null }),
       "GET /api/v1/portfolio/trades": json([
         { id: 1, symbol: "AAPL", display_symbol: "AAPL", side: "buy", quantity: "10", price: "100", currency: "USD", notional: "1000", realized_pnl: null, executed_at: "2026-10-19T13:00:00Z", price_as_of: "2026-10-19T13:00:00Z" },
       ]),
@@ -297,27 +297,44 @@ describe("PortfolioView", () => {
     expect(screen.getByText(/equity curve is still filling in/i)).toBeTruthy();
   });
 
-  it("shows the equity curve's data table once snapshots exist", async () => {
+  it("overlays the S&P 500 benchmark on the equity curve", async () => {
     mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json({ ...portfolio, positions: [] }),
       "GET /api/v1/portfolio/trades": json([]),
-      "GET /api/v1/portfolio/history": json([
-        { date: "2026-12-08", equity: "100000", cash: "100000", invested: "0", realized_pnl: "0" },
-        { date: "2026-12-09", equity: "100500", cash: "99000", invested: "1500", realized_pnl: "0" },
-      ]),
+      "GET /api/v1/portfolio/history": json({
+        snapshots: [
+          { date: "2026-12-08", equity: "100000", cash: "100000", invested: "0", realized_pnl: "0" },
+          { date: "2026-12-09", equity: "100500", cash: "99000", invested: "1500", realized_pnl: "0" },
+        ],
+        benchmark: {
+          symbol: "SPY",
+          label: "S&P 500 (SPY)",
+          return_pct: "0.8",
+          points: [
+            { date: "2026-12-08", value: "100000" },
+            { date: "2026-12-09", value: "100800" },
+          ],
+        },
+      }),
     });
     renderWithAuth(<PortfolioView />);
     // The chart wrapper always renders a screen-reader data table (the canvas is loaded lazily).
     const table = await screen.findByRole("table", { name: /Daily equity/ });
-    expect(within(table).getByText(/100,500\.00/)).toBeTruthy();
+    expect(within(table).getByText(/100,500\.00/)).toBeTruthy(); // portfolio equity column
+    expect(within(table).getByText(/100,800\.00/)).toBeTruthy(); // benchmark column
+    // Legend shows both series with their returns; the benchmark label also heads the table column.
+    expect(screen.getByText("Your portfolio")).toBeTruthy();
+    expect(screen.getAllByText("S&P 500 (SPY)").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("+0.50%")).toBeTruthy(); // portfolio return over the window
+    expect(screen.getByText("+0.80%")).toBeTruthy(); // benchmark return
   });
 
   it("shows an empty state with a pointer to trading", async () => {
     mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json({ ...portfolio, positions: [], cash: "100000" }),
-      "GET /api/v1/portfolio/history": json([]),
+      "GET /api/v1/portfolio/history": json({ snapshots: [], benchmark: null }),
       "GET /api/v1/portfolio/trades": json([]),
     });
     renderWithAuth(<PortfolioView />);
@@ -329,7 +346,7 @@ describe("PortfolioView", () => {
     const { calls } = mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json(portfolio),
-      "GET /api/v1/portfolio/history": json([]),
+      "GET /api/v1/portfolio/history": json({ snapshots: [], benchmark: null }),
       "GET /api/v1/portfolio/trades": json([]),
       "POST /api/v1/portfolio/reset": json({ ...portfolio, positions: [], cash: "100000" }),
     });

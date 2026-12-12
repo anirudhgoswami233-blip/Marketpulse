@@ -12,8 +12,11 @@ from app.container import Container
 from app.core.errors import NoDataError, ProviderError, ProviderUnavailable
 from app.models import Symbol, Trade
 from app.schemas.portfolio import (
+    BenchmarkPointOut,
+    BenchmarkSeriesOut,
     BulkQuotes,
     OrderIn,
+    PortfolioHistoryOut,
     PortfolioOut,
     PortfolioSnapshotOut,
     PositionOut,
@@ -297,24 +300,40 @@ async def list_trades(
     return [_trade_out(t, s) for t, s in await trading_service.list_trades(session, portfolio, limit)]
 
 
-@router.get("/portfolio/history", response_model=list[PortfolioSnapshotOut])
+@router.get("/portfolio/history", response_model=PortfolioHistoryOut)
 async def portfolio_history(
     user: CurrentUser, session: SessionDep, days: Annotated[int, Query(ge=1, le=1826)] = 365
-) -> list[PortfolioSnapshotOut]:
-    """Daily equity points for the P&L-over-time chart (oldest first). Recorded by the
-    `portfolio_snapshots` job from stored closes, so this adds no provider calls."""
+) -> PortfolioHistoryOut:
+    """Daily equity points for the P&L-over-time chart (oldest first), plus a benchmark (S&P 500 ETF) curve
+    normalized to the portfolio's equity on the first day. Both read from stored closes recorded by the
+    `portfolio_snapshots` job, so this adds no provider calls."""
     portfolio = await trading_service.get_portfolio(session, user.id)
     snapshots = await portfolio_history_service.get_history(session, portfolio.id, days)
-    return [
-        PortfolioSnapshotOut(
-            date=s.date,
-            equity=s.equity,
-            cash=s.cash,
-            invested=s.invested,
-            realized_pnl=s.realized_pnl,
+    benchmark: BenchmarkSeriesOut | None = None
+    if len(snapshots) >= 2:
+        series = await portfolio_history_service.get_benchmark(
+            session, snapshots[0].date, snapshots[-1].date, snapshots[0].equity
         )
-        for s in snapshots
-    ]
+        if series is not None:
+            benchmark = BenchmarkSeriesOut(
+                symbol=series.symbol,
+                label=series.label,
+                return_pct=series.return_pct,
+                points=[BenchmarkPointOut(date=p.date, value=p.value) for p in series.points],
+            )
+    return PortfolioHistoryOut(
+        snapshots=[
+            PortfolioSnapshotOut(
+                date=s.date,
+                equity=s.equity,
+                cash=s.cash,
+                invested=s.invested,
+                realized_pnl=s.realized_pnl,
+            )
+            for s in snapshots
+        ],
+        benchmark=benchmark,
+    )
 
 
 @router.post("/portfolio/reset", response_model=PortfolioOut)

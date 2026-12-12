@@ -312,8 +312,11 @@ def test_trading_flow(client: TestClient, provider: FakeProvider) -> None:
     assert client.get("/api/v1/portfolio/trades", headers=headers).json() == []
 
 
-def test_portfolio_history_endpoint_returns_recorded_snapshots(client: TestClient) -> None:
-    from app.services import trading_service
+def test_portfolio_history_endpoint_returns_snapshots_and_benchmark(client: TestClient) -> None:
+    from app.models import PriceBar
+    from app.services import symbol_directory, trading_service
+    from app.services.search_service import resolve_symbol
+    from tests.api_helpers import _record
 
     headers = register(client)
     container: Container = client.app.state.container  # type: ignore[attr-defined]
@@ -324,24 +327,54 @@ def test_portfolio_history_endpoint_returns_recorded_snapshots(client: TestClien
             user = (await session.execute(select(User))).scalars().first()
             assert user is not None
             portfolio = await trading_service.get_portfolio(session, user.id)
-            session.add(
-                PortfolioSnapshot(
-                    portfolio_id=portfolio.id,
-                    date=date(2026, 12, 8),
-                    equity=Decimal("100500"),
-                    cash=Decimal("99000"),
-                    invested=Decimal("1500"),
-                    realized_pnl=Decimal("0"),
-                    created_at=datetime.now(UTC),
+            # Two snapshots so the window (and so the benchmark) is drawable.
+            for d, equity in [(date(2026, 12, 1), "100000"), (date(2026, 12, 8), "100500")]:
+                session.add(
+                    PortfolioSnapshot(
+                        portfolio_id=portfolio.id,
+                        date=d,
+                        equity=Decimal(equity),
+                        cash=Decimal("99000"),
+                        invested=Decimal(equity) - Decimal("99000"),
+                        realized_pnl=Decimal("0"),
+                        created_at=datetime.now(UTC),
+                    )
                 )
+            # Benchmark ETF + two closes spanning the same window (+10%).
+            await symbol_directory.upsert_symbols(
+                session, "US", [_record("SPY", "SPDR S&P 500 ETF", "USD", "ARCX")]
             )
+            spy = await resolve_symbol(session, "SPY")
+            for d, close in [(date(2026, 12, 1), "400"), (date(2026, 12, 8), "440")]:
+                session.add(
+                    PriceBar(
+                        symbol_id=spy.id,
+                        date=d,
+                        open=Decimal(close),
+                        high=Decimal(close),
+                        low=Decimal(close),
+                        close=Decimal(close),
+                        volume=1000,
+                        source="test",
+                    )
+                )
             await session.commit()
 
-    assert client.get("/api/v1/portfolio/history", headers=headers).json() == []  # empty before any snapshot
+    empty = client.get("/api/v1/portfolio/history", headers=headers).json()
+    assert empty == {"snapshots": [], "benchmark": None}  # nothing recorded yet
+
     client.portal.call(seed)
     history = client.get("/api/v1/portfolio/history", headers=headers).json()
-    assert len(history) == 1 and history[0]["date"] == "2026-12-08"
-    assert Decimal(history[0]["equity"]) == Decimal("100500")
+    assert [s["date"] for s in history["snapshots"]] == ["2026-12-01", "2026-12-08"]
+    assert Decimal(history["snapshots"][-1]["equity"]) == Decimal("100500")
+
+    benchmark = history["benchmark"]
+    assert benchmark is not None and benchmark["symbol"] == "SPY"
+    assert Decimal(benchmark["return_pct"]) == Decimal("10")  # 400 -> 440
+    # Normalized to the portfolio's day-one equity, then tracking the ETF (+10%).
+    assert [p["date"] for p in benchmark["points"]] == ["2026-12-01", "2026-12-08"]
+    assert Decimal(benchmark["points"][0]["value"]) == Decimal("100000")
+    assert Decimal(benchmark["points"][1]["value"]) == Decimal("110000")
 
 
 def test_portfolio_positions_carry_sector_from_fundamentals_cache(

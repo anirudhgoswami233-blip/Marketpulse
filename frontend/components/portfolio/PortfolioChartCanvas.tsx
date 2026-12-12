@@ -1,21 +1,27 @@
 "use client";
 
-import { LineSeries, createChart, type IChartApi, type ISeriesApi } from "lightweight-charts";
+import { LineSeries, LineStyle, createChart, type IChartApi, type ISeriesApi } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 
-import type { EquityPoint } from "@/components/portfolio/PortfolioChart";
-import { chartThemeOptions, lineSeriesOptions } from "@/lib/chartTheme";
+import type { ChartSeries } from "@/components/portfolio/PortfolioChart";
+import { chartThemeOptions, lineSeriesOptions, tokenColor } from "@/lib/chartTheme";
 import { formatDate, formatMoney } from "@/lib/format";
 import { subscribeTheme } from "@/lib/theme";
 
-/** The canvas half of PortfolioChart, loaded on demand so lightweight-charts stays out of the page bundle. */
-export default function PortfolioChartCanvas({ points, currency }: { points: EquityPoint[]; currency: string }) {
+interface HoverState {
+  date: string;
+  values: { label: string; value: number }[];
+}
+
+/** The canvas half of PortfolioChart, loaded on demand so lightweight-charts stays out of the page bundle.
+ * Draws one line per series (equity plus an optional benchmark overlay); hover reads out every series. */
+export default function PortfolioChartCanvas({ series, currency }: { series: ChartSeries[]; currency: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState<EquityPoint | null>(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || points.length === 0) return;
+    if (!container || series.length === 0 || series[0].points.length === 0) return;
     const chart: IChartApi = createChart(container, {
       ...chartThemeOptions(),
       autoSize: true,
@@ -23,34 +29,50 @@ export default function PortfolioChartCanvas({ points, currency }: { points: Equ
       handleScroll: false,
       handleScale: false,
     });
-    const series: ISeriesApi<"Line"> = chart.addSeries(LineSeries, {
+
+    const optionsFor = (spec: ChartSeries) => ({
       ...lineSeriesOptions(),
+      color: tokenColor(spec.colorToken),
+      lineStyle: spec.dashed ? LineStyle.Dashed : LineStyle.Solid,
       lastValueVisible: false,
     });
-    series.setData(points.map((p) => ({ time: p.date, value: p.value })));
+    const handles = series.map((spec) => {
+      const api: ISeriesApi<"Line"> = chart.addSeries(LineSeries, optionsFor(spec));
+      api.setData(spec.points.map((p) => ({ time: p.date, value: p.value })));
+      return { spec, api };
+    });
     chart.timeScale().fitContent();
+
     chart.subscribeCrosshairMove((param) => {
-      const point = param.seriesData.get(series);
-      if (!param.time || !point || !("value" in point)) {
+      if (!param.time) {
         setHover(null);
         return;
       }
-      setHover({ date: String(param.time), value: point.value });
+      const values = handles.flatMap(({ spec, api }) => {
+        const point = param.seriesData.get(api);
+        return point && "value" in point ? [{ label: spec.label, value: point.value }] : [];
+      });
+      setHover(values.length ? { date: String(param.time), values } : null);
     });
+
     const unsubscribe = subscribeTheme(() => {
       chart.applyOptions(chartThemeOptions());
-      series.applyOptions(lineSeriesOptions());
+      handles.forEach(({ spec, api }) => api.applyOptions(optionsFor(spec)));
     });
     return () => {
       unsubscribe();
       chart.remove();
     };
-  }, [points]);
+  }, [series]);
 
   return (
     <>
       <p className="tabular h-4 text-xs text-secondary" aria-live="polite">
-        {hover ? `${formatDate(hover.date)}: ${formatMoney(hover.value, currency)}` : ""}
+        {hover
+          ? `${formatDate(hover.date)} — ${hover.values
+              .map((v) => `${v.label}: ${formatMoney(v.value, currency)}`)
+              .join(" · ")}`
+          : ""}
       </p>
       <div ref={containerRef} className="h-[180px] w-full" data-testid="portfolio-equity-chart" />
     </>

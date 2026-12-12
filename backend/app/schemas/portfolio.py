@@ -119,6 +119,29 @@ class PortfolioSnapshotOut(BaseModel):
     realized_pnl: Decimal
 
 
+class BenchmarkPointOut(BaseModel):
+    date: date
+    value: Decimal  # the benchmark normalized to the portfolio's baseline equity
+
+
+class BenchmarkSeriesOut(BaseModel):
+    """A benchmark (S&P 500 ETF) curve overlaid on the equity chart, normalized to the portfolio's equity
+    on the first day so the two lines are directly comparable."""
+
+    symbol: str
+    label: str
+    return_pct: Decimal  # the benchmark's own total return over the window
+    points: list[BenchmarkPointOut]
+
+
+class PortfolioHistoryOut(BaseModel):
+    """The P&L-over-time payload: the portfolio's equity snapshots plus the benchmark overlay (null when
+    there aren't enough snapshots or the benchmark isn't available)."""
+
+    snapshots: list[PortfolioSnapshotOut]
+    benchmark: BenchmarkSeriesOut | None = None
+
+
 class PortfolioOut(BaseModel):
     id: int
     name: str
