@@ -277,6 +277,7 @@ describe("PortfolioView", () => {
     mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json(portfolio),
+      "GET /api/v1/portfolio/history": json([]),
       "GET /api/v1/portfolio/trades": json([
         { id: 1, symbol: "AAPL", display_symbol: "AAPL", side: "buy", quantity: "10", price: "100", currency: "USD", notional: "1000", realized_pnl: null, executed_at: "2026-10-19T13:00:00Z", price_as_of: "2026-10-19T13:00:00Z" },
       ]),
@@ -291,12 +292,32 @@ describe("PortfolioView", () => {
     expect(screen.getByText("Allocation")).toBeTruthy();
     expect(screen.getByText("Technology")).toBeTruthy();
     expect(screen.getAllByText("Cash").length).toBeGreaterThanOrEqual(2);
+    // Equity history card is present; with no snapshots yet it shows the "filling in" note.
+    expect(screen.getByText("Equity history")).toBeTruthy();
+    expect(screen.getByText(/equity curve is still filling in/i)).toBeTruthy();
+  });
+
+  it("shows the equity curve's data table once snapshots exist", async () => {
+    mockApi({
+      ...refresh,
+      "GET /api/v1/portfolio": json({ ...portfolio, positions: [] }),
+      "GET /api/v1/portfolio/trades": json([]),
+      "GET /api/v1/portfolio/history": json([
+        { date: "2026-12-08", equity: "100000", cash: "100000", invested: "0", realized_pnl: "0" },
+        { date: "2026-12-09", equity: "100500", cash: "99000", invested: "1500", realized_pnl: "0" },
+      ]),
+    });
+    renderWithAuth(<PortfolioView />);
+    // The chart wrapper always renders a screen-reader data table (the canvas is loaded lazily).
+    const table = await screen.findByRole("table", { name: /Daily equity/ });
+    expect(within(table).getByText(/100,500\.00/)).toBeTruthy();
   });
 
   it("shows an empty state with a pointer to trading", async () => {
     mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json({ ...portfolio, positions: [], cash: "100000" }),
+      "GET /api/v1/portfolio/history": json([]),
       "GET /api/v1/portfolio/trades": json([]),
     });
     renderWithAuth(<PortfolioView />);
@@ -308,6 +329,7 @@ describe("PortfolioView", () => {
     const { calls } = mockApi({
       ...refresh,
       "GET /api/v1/portfolio": json(portfolio),
+      "GET /api/v1/portfolio/history": json([]),
       "GET /api/v1/portfolio/trades": json([]),
       "POST /api/v1/portfolio/reset": json({ ...portfolio, positions: [], cash: "100000" }),
     });

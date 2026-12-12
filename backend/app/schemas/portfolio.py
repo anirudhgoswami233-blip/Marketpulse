@@ -109,6 +109,16 @@ class PositionOut(BaseModel):
     industry: str | None = None  # Finnhub sector/industry classification (for allocation); US equities only
 
 
+class PortfolioSnapshotOut(BaseModel):
+    """One end-of-day equity point for the P&L-over-time chart."""
+
+    date: date
+    equity: Decimal
+    cash: Decimal
+    invested: Decimal
+    realized_pnl: Decimal
+
+
 class PortfolioOut(BaseModel):
     id: int
     name: str

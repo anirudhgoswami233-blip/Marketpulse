@@ -1,7 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -62,6 +62,24 @@ class Position(Base):
     quantity: Mapped[Decimal] = mapped_column(QUANTITY)
     avg_cost: Mapped[Decimal] = mapped_column(MONEY)
     currency: Mapped[str] = mapped_column(String(8))
+
+
+class PortfolioSnapshot(Base):
+    """One end-of-day equity point per portfolio, for the P&L-over-time chart. Written by the
+    `portfolio_snapshots` job, valuing positions at the last completed session's stored close (no provider
+    calls). Keyed by (portfolio, date) so re-runs on the same session overwrite rather than duplicate."""
+
+    __tablename__ = "portfolio_snapshots"
+    __table_args__ = (UniqueConstraint("portfolio_id", "date", name="uq_portfolio_snapshots_portfolio_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("portfolios.id", ondelete="CASCADE"), index=True)
+    date: Mapped[date] = mapped_column(Date)  # the completed session this equity is valued as of
+    equity: Mapped[Decimal] = mapped_column(MONEY)  # cash + invested
+    cash: Mapped[Decimal] = mapped_column(MONEY)
+    invested: Mapped[Decimal] = mapped_column(MONEY)  # market value of positions at the session close
+    realized_pnl: Mapped[Decimal] = mapped_column(MONEY)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
 class Trade(Base):

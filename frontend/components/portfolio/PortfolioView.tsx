@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { LiveQuotesProvider, useSharedLiveQuotes } from "@/components/markets/LiveQuotesProvider";
+import { PortfolioChart } from "@/components/portfolio/PortfolioChart";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PriceTick } from "@/components/ui/PriceTick";
 import { Card, ChangeText, EmptyState, SkeletonBlock } from "@/components/ui/primitives";
@@ -13,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { formatChange, formatMoney, formatNumber, formatPrice } from "@/lib/format";
 import { liveTotals, revaluePosition, sectorAllocation, type AllocationSlice } from "@/lib/portfolio";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { Portfolio, Trade } from "@/types/api";
+import type { Portfolio, PortfolioSnapshot, Trade } from "@/types/api";
 
 export function PortfolioView() {
   const { authRequest } = useAuth();
@@ -87,9 +88,14 @@ export function PortfolioView() {
 
 function Holdings({ portfolio }: { portfolio: Portfolio }) {
   const { trades } = useSharedLiveQuotes();
+  const history = useAuthedQuery<PortfolioSnapshot[]>("/api/v1/portfolio/history");
   const positions = portfolio.positions.map((p) => revaluePosition(p, trades[p.symbol]));
   const totals = liveTotals(portfolio, positions);
   const ccy = portfolio.base_currency;
+  const equityPoints =
+    history.state.kind === "ready"
+      ? history.state.data.map((s) => ({ date: s.date, value: Number(s.equity) }))
+      : [];
 
   return (
     <>
@@ -103,6 +109,23 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
         />
         <Stat label="Realized P&L" value={formatMoney(portfolio.realized_pnl, ccy)} />
       </dl>
+      <Card title="Equity history" flush>
+        {history.state.kind === "loading" ? (
+          <div className="p-3">
+            <SkeletonBlock lines={6} label="Loading equity history" />
+          </div>
+        ) : history.state.kind === "error" ? (
+          <div className="p-3">
+            <ErrorState
+              message={history.state.error.message}
+              retryable={history.state.error.retryable}
+              onRetry={history.reload}
+            />
+          </div>
+        ) : (
+          <PortfolioChart points={equityPoints} currency={ccy} />
+        )}
+      </Card>
       {portfolio.incomplete && (
         <p className="text-xs text-muted">
           Some positions couldn&apos;t be priced right now and are counted at cost.
