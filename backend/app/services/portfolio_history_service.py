@@ -8,14 +8,19 @@ any cadence and still leave exactly one row per trading day.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import CacheBackend
+from app.core.errors import ProviderError
 from app.db import dialect_insert
-from app.models import Portfolio, PortfolioSnapshot, Position, PriceBar, Trade
+from app.models import Portfolio, PortfolioSnapshot, Position, PriceBar, Symbol, Trade
+from app.providers.base import MarketDataProvider
+from app.services import history_service
 from app.services.market_hours import last_completed_session_date
 from app.services.portfolio_math import ZERO, q
 from app.services.reference_data import exchange_schedules
@@ -24,6 +29,11 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_HISTORY_DAYS = 365
 MAX_HISTORY_DAYS = 1826  # ~5 years
+
+# A US-listed S&P 500 ETF is the benchmark: it trades US hours and has free-tier daily history, so the
+# comparison reads from the same stored price_bars the rest of the app uses.
+BENCHMARK_SYMBOL = "SPY"
+BENCHMARK_LABEL = "S&P 500 (SPY)"
 
 
 def _us_session_date(now: datetime) -> date:
@@ -128,4 +138,83 @@ async def get_history(
         )
         .scalars()
         .all()
+    )
+
+
+@dataclass
+class BenchmarkPoint:
+    date: date
+    value: Decimal  # the benchmark normalized to the portfolio's baseline equity
+
+
+@dataclass
+class BenchmarkSeries:
+    symbol: str
+    label: str
+    return_pct: Decimal  # the benchmark's own total return over the window
+    points: list[BenchmarkPoint]
+
+
+async def _benchmark_symbol(session: AsyncSession) -> Symbol | None:
+    return (
+        await session.execute(
+            select(Symbol)
+            .where(Symbol.symbol == BENCHMARK_SYMBOL)
+            .order_by(case((Symbol.exchange_code == "US", 0), else_=1), Symbol.is_active.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def refresh_benchmark(
+    session: AsyncSession,
+    provider: MarketDataProvider,
+    cache: CacheBackend,
+    now: datetime | None = None,
+) -> None:
+    """Keep the benchmark ETF's daily bars current so the comparison reads from stored closes.
+    `history_service` fetches at most once per completed session and serves stored bars otherwise, so this
+    costs at most one provider call per trading day. A missing benchmark symbol or a provider error is
+    logged and skipped, leaving the comparison to fall back to whatever bars are already stored."""
+    now = now or datetime.now(UTC)
+    symbol = await _benchmark_symbol(session)
+    if symbol is None:
+        logger.warning("Benchmark %s not in the symbol directory; skipping refresh", BENCHMARK_SYMBOL)
+        return
+    try:
+        await history_service.get_daily_bars(
+            session, provider, cache, symbol, now.date() - timedelta(days=MAX_HISTORY_DAYS), now
+        )
+    except ProviderError as exc:
+        logger.warning("Benchmark history refresh failed; comparison uses stored bars: %s", exc)
+
+
+async def get_benchmark(
+    session: AsyncSession, since: date, until: date, baseline_equity: Decimal
+) -> BenchmarkSeries | None:
+    """The benchmark's curve over [since, until], normalized so it starts at `baseline_equity` — i.e. what
+    the portfolio's starting equity would be worth had it tracked the benchmark instead. DB-only (reads
+    stored bars), so it adds no provider calls. Returns None when the benchmark isn't available or has too
+    few bars in the window to draw a line."""
+    if baseline_equity <= 0:
+        return None
+    symbol = await _benchmark_symbol(session)
+    if symbol is None:
+        return None
+    rows = (
+        await session.execute(
+            select(PriceBar.date, PriceBar.close)
+            .where(PriceBar.symbol_id == symbol.id, PriceBar.date >= since, PriceBar.date <= until)
+            .order_by(PriceBar.date)
+        )
+    ).all()
+    if len(rows) < 2:
+        return None
+    base_close = rows[0].close
+    if base_close <= 0:
+        return None
+    points = [BenchmarkPoint(date=d, value=q(baseline_equity * (close / base_close))) for d, close in rows]
+    return_pct = q((rows[-1].close / base_close - Decimal(1)) * Decimal(100))
+    return BenchmarkSeries(
+        symbol=symbol.display_symbol, label=BENCHMARK_LABEL, return_pct=return_pct, points=points
     )

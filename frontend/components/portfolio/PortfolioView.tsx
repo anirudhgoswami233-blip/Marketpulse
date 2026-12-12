@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { formatChange, formatMoney, formatNumber, formatPrice } from "@/lib/format";
 import { liveTotals, revaluePosition, sectorAllocation, type AllocationSlice } from "@/lib/portfolio";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { Portfolio, PortfolioSnapshot, Trade } from "@/types/api";
+import type { Portfolio, PortfolioHistory, Trade } from "@/types/api";
 
 export function PortfolioView() {
   const { authRequest } = useAuth();
@@ -88,14 +88,19 @@ export function PortfolioView() {
 
 function Holdings({ portfolio }: { portfolio: Portfolio }) {
   const { trades } = useSharedLiveQuotes();
-  const history = useAuthedQuery<PortfolioSnapshot[]>("/api/v1/portfolio/history");
+  const history = useAuthedQuery<PortfolioHistory>("/api/v1/portfolio/history");
   const positions = portfolio.positions.map((p) => revaluePosition(p, trades[p.symbol]));
   const totals = liveTotals(portfolio, positions);
   const ccy = portfolio.base_currency;
-  const equityPoints =
-    history.state.kind === "ready"
-      ? history.state.data.map((s) => ({ date: s.date, value: Number(s.equity) }))
-      : [];
+  const ready = history.state.kind === "ready" ? history.state.data : null;
+  const equityPoints = ready ? ready.snapshots.map((s) => ({ date: s.date, value: Number(s.equity) })) : [];
+  const benchmark = ready?.benchmark
+    ? {
+        label: ready.benchmark.label,
+        returnPct: Number(ready.benchmark.return_pct),
+        points: ready.benchmark.points.map((p) => ({ date: p.date, value: Number(p.value) })),
+      }
+    : null;
 
   return (
     <>
@@ -123,7 +128,7 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
             />
           </div>
         ) : (
-          <PortfolioChart points={equityPoints} currency={ccy} />
+          <PortfolioChart points={equityPoints} currency={ccy} benchmark={benchmark} />
         )}
       </Card>
       {portfolio.incomplete && (

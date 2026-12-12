@@ -128,3 +128,45 @@ async def test_reset_clears_equity_history(
         assert await portfolio_history_service.get_history(session, portfolio_id, now=NOW)
         await trading_service.reset_portfolio(session, user_id)
         assert await portfolio_history_service.get_history(session, portfolio_id, now=NOW) == []
+
+
+async def test_benchmark_normalizes_to_baseline_equity(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        await _setup(session)
+        await symbol_directory.upsert_symbols(session, "US", [rec("SPY", "SPDR S&P 500 ETF")])
+        spy = await resolve_symbol(session, "SPY")
+        for d, close in [(date(2026, 12, 1), "400"), (date(2026, 12, 7), "420")]:
+            session.add(
+                PriceBar(
+                    symbol_id=spy.id,
+                    date=d,
+                    open=Decimal(close),
+                    high=Decimal(close),
+                    low=Decimal(close),
+                    close=Decimal(close),
+                    volume=1000,
+                    source="test",
+                )
+            )
+        await session.commit()
+        series = await portfolio_history_service.get_benchmark(
+            session, date(2026, 12, 1), date(2026, 12, 7), Decimal("100000")
+        )
+    assert series is not None and series.symbol == "SPY"
+    assert [p.date for p in series.points] == [date(2026, 12, 1), date(2026, 12, 7)]
+    assert series.points[0].value == Decimal("100000")  # starts at the portfolio's baseline equity
+    assert series.points[1].value == Decimal("105000")  # 400 -> 420 is +5%
+    assert series.return_pct == Decimal("5")
+
+
+async def test_benchmark_absent_without_symbol(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        await _setup(session)  # no benchmark symbol seeded
+        series = await portfolio_history_service.get_benchmark(
+            session, date(2026, 12, 1), date(2026, 12, 7), Decimal("100000")
+        )
+    assert series is None

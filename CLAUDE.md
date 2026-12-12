@@ -113,6 +113,13 @@ Update this section if commands change.
 - Never log, print, commit, or return an API key in a response. Never put keys in frontend code or `NEXT_PUBLIC_*` vars.
 - **Auth model:** 15-min JWT access token kept in memory only (never localStorage); rotating opaque refresh token in an httpOnly SameSite=Lax cookie scoped to `/api/v1/auth`, stored hashed. Reuse of a rotated token >30s after rotation revokes all the user's sessions. Protected routes use the `CurrentUser` dependency; every watchlist/portfolio query is scoped to the owner (other users' resources return 404).
 - **Paper trading:** Decimal math in `services/portfolio_math.py` (pure). Orders use optimistic concurrency on `portfolios.version` (works on SQLite and Postgres); refuse orders on stale quotes. After `session.rollback()` re-load objects explicitly (`await session.refresh(...)`): lazy loads crash in async code.
+- **Equity history & benchmark** (`services/portfolio_history_service.py`, `jobs/portfolio_snapshots.py`): the
+  `portfolio_snapshots` job (6h scheduler + hourly cron) records one equity snapshot per portfolio per
+  completed US session, valued from stored `price_bars` (no provider calls), upserted per (portfolio, date).
+  `GET /portfolio/history` returns the equity curve plus an S&P 500 (SPY) benchmark normalized to the
+  portfolio's day-one equity — DB-only at request time. The job keeps SPY's daily bars fresh via
+  `history_service` (≤1 Twelve Data credit/day; a missing benchmark symbol or provider error degrades to
+  no overlay). Reset clears the curve.
 
 ## Coding conventions
 - **Python:** type hints everywhere, Pydantic for all I/O, async I/O (`httpx.AsyncClient`), format with `ruff format`, lint with `ruff check`.

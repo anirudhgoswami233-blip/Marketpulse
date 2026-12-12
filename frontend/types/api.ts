@@ -394,6 +394,23 @@ export interface PortfolioSnapshot {
   realized_pnl: DecimalString;
 }
 
+export interface BenchmarkPoint {
+  date: string; // YYYY-MM-DD
+  value: DecimalString; // normalized to the portfolio's baseline equity
+}
+
+export interface BenchmarkSeries {
+  symbol: string;
+  label: string;
+  return_pct: DecimalString; // the benchmark's own total return over the window
+  points: BenchmarkPoint[];
+}
+
+export interface PortfolioHistory {
+  snapshots: PortfolioSnapshot[];
+  benchmark: BenchmarkSeries | null;
+}
+
 export interface Portfolio {
   id: number;
   name: string;
