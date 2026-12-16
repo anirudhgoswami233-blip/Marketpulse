@@ -134,12 +134,23 @@ class BenchmarkSeriesOut(BaseModel):
     points: list[BenchmarkPointOut]
 
 
+class RiskMetricsOut(BaseModel):
+    """Risk metrics over the equity curve. volatility_pct and beta are null until there's enough history;
+    max_drawdown_pct is available from the first decline. `observations` is the daily returns used so far."""
+
+    volatility_pct: float | None = None  # annualized, %
+    max_drawdown_pct: float | None = None  # worst peak-to-trough, % (<= 0)
+    beta: float | None = None  # vs the benchmark
+    observations: int = 0
+
+
 class PortfolioHistoryOut(BaseModel):
     """The P&L-over-time payload: the portfolio's equity snapshots plus the benchmark overlay (null when
-    there aren't enough snapshots or the benchmark isn't available)."""
+    there aren't enough snapshots or the benchmark isn't available) and risk metrics over the curve."""
 
     snapshots: list[PortfolioSnapshotOut]
     benchmark: BenchmarkSeriesOut | None = None
+    risk: RiskMetricsOut = RiskMetricsOut()
 
 
 class PortfolioOut(BaseModel):

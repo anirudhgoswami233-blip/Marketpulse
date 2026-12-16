@@ -361,7 +361,8 @@ def test_portfolio_history_endpoint_returns_snapshots_and_benchmark(client: Test
             await session.commit()
 
     empty = client.get("/api/v1/portfolio/history", headers=headers).json()
-    assert empty == {"snapshots": [], "benchmark": None}  # nothing recorded yet
+    assert empty["snapshots"] == [] and empty["benchmark"] is None  # nothing recorded yet
+    assert empty["risk"]["observations"] == 0  # no returns to measure yet
 
     client.portal.call(seed)
     history = client.get("/api/v1/portfolio/history", headers=headers).json()
@@ -375,6 +376,12 @@ def test_portfolio_history_endpoint_returns_snapshots_and_benchmark(client: Test
     assert [p["date"] for p in benchmark["points"]] == ["2026-12-01", "2026-12-08"]
     assert Decimal(benchmark["points"][0]["value"]) == Decimal("100000")
     assert Decimal(benchmark["points"][1]["value"]) == Decimal("110000")
+
+    # Risk metrics ride along; two snapshots is one return, enough for max drawdown but not vol/beta.
+    risk = history["risk"]
+    assert risk["observations"] == 1
+    assert risk["max_drawdown_pct"] == 0.0  # 100000 -> 100500 only rises
+    assert risk["volatility_pct"] is None and risk["beta"] is None
 
 
 def test_portfolio_positions_carry_sector_from_fundamentals_cache(

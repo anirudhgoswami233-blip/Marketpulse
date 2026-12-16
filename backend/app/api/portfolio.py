@@ -21,6 +21,7 @@ from app.schemas.portfolio import (
     PortfolioSnapshotOut,
     PositionOut,
     QuoteResult,
+    RiskMetricsOut,
     TradeOut,
     WatchlistCreate,
     WatchlistInsightOut,
@@ -31,6 +32,7 @@ from app.schemas.portfolio import (
 from app.services import (
     news_digest_service,
     portfolio_history_service,
+    portfolio_risk,
     quote_service,
     screener_service,
     trading_service,
@@ -321,6 +323,10 @@ async def portfolio_history(
                 return_pct=series.return_pct,
                 points=[BenchmarkPointOut(date=p.date, value=p.value) for p in series.points],
             )
+    equity_by_date = {s.date: float(s.equity) for s in snapshots}
+    benchmark_by_date = {p.date: float(p.value) for p in benchmark.points} if benchmark else {}
+    metrics = portfolio_risk.compute(equity_by_date, benchmark_by_date)
+
     return PortfolioHistoryOut(
         snapshots=[
             PortfolioSnapshotOut(
@@ -333,6 +339,12 @@ async def portfolio_history(
             for s in snapshots
         ],
         benchmark=benchmark,
+        risk=RiskMetricsOut(
+            volatility_pct=metrics.volatility_pct,
+            max_drawdown_pct=metrics.max_drawdown_pct,
+            beta=metrics.beta,
+            observations=metrics.observations,
+        ),
     )
 
 
