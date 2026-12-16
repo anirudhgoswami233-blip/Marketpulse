@@ -3,10 +3,12 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.cache import MemoryCache
 from app.models import PortfolioSnapshot, Position, PriceBar
 from app.services import auth_service, portfolio_history_service, symbol_directory, trading_service
 from app.services.search_service import resolve_symbol
 from tests.api_helpers import make_settings
+from tests.fakes import FakeProvider, daily_bar
 from tests.services.test_search_and_quotes import rec
 
 SETTINGS = make_settings()
@@ -159,6 +161,38 @@ async def test_benchmark_normalizes_to_baseline_equity(
     assert series.points[0].value == Decimal("100000")  # starts at the portfolio's baseline equity
     assert series.points[1].value == Decimal("105000")  # 400 -> 420 is +5%
     assert series.return_pct == Decimal("5")
+
+
+async def test_refresh_held_symbols_values_snapshot_at_fetched_close(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        await symbol_directory.upsert_exchanges(session, symbol_directory.load_exchange_rows())
+        await symbol_directory.upsert_symbols(session, "US", [rec("SEZL", "SEZZLE INC")])
+        user = await auth_service.register(
+            session, SETTINGS, "h@example.com", "password123", "H", "UTC", date(1990, 1, 1)
+        )
+        portfolio = await trading_service.get_portfolio(session, user.id)
+        sezl = await resolve_symbol(session, "SEZL")
+        # A held symbol with no stored bar: a snapshot alone would fall back to cost (150 * 151.50).
+        session.add(
+            Position(
+                portfolio_id=portfolio.id,
+                symbol_id=sezl.id,
+                quantity=Decimal("150"),
+                avg_cost=Decimal("151.50"),
+                currency="USD",
+            )
+        )
+        await session.commit()
+
+        provider, cache = FakeProvider(), MemoryCache()
+        provider.bars = lambda *_: [daily_bar(d, "140") for d in [date(2026, 12, 3), date(2026, 12, 4)]]
+        await portfolio_history_service.refresh_held_symbols(session, provider, cache, NOW)
+
+        await portfolio_history_service.snapshot_equity(session, NOW)
+        (snap,) = await portfolio_history_service.get_history(session, portfolio.id, now=NOW)
+    assert snap.invested == Decimal("21000")  # 150 * 140 fetched close, not the 22,725 cost basis
 
 
 async def test_benchmark_absent_without_symbol(

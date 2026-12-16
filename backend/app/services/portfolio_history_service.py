@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_HISTORY_DAYS = 365
 MAX_HISTORY_DAYS = 1826  # ~5 years
+HELD_REFRESH_MAX = 50  # cap distinct held US symbols refreshed per run (Twelve Data budget guard)
 
 # A US-listed S&P 500 ETF is the benchmark: it trades US hours and has free-tier daily history, so the
 # comparison reads from the same stored price_bars the rest of the app uses.
@@ -58,6 +59,40 @@ async def _latest_closes(session: AsyncSession, symbol_ids: set[int]) -> dict[in
         )
     )
     return {symbol_id: close for symbol_id, close in rows.all()}
+
+
+async def refresh_held_symbols(
+    session: AsyncSession,
+    provider: MarketDataProvider,
+    cache: CacheBackend,
+    now: datetime | None = None,
+) -> None:
+    """Keep stored daily bars current for symbols users actually hold, so `snapshot_equity` values positions
+    at real closes instead of falling back to cost. US listings only (paper trading is US-only and only US
+    symbols have free-tier daily history); bounded per run. `history_service` fetches at most once per symbol
+    per completed session, so a symbol already refreshed today is a no-op. A provider error on one symbol is
+    logged and skipped."""
+    now = now or datetime.now(UTC)
+    symbols = list(
+        (
+            await session.execute(
+                select(Symbol)
+                .join(Position, Position.symbol_id == Symbol.id)
+                .where(Symbol.exchange_code == "US")
+                .distinct()
+                .order_by(Symbol.id)
+                .limit(HELD_REFRESH_MAX)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    since = now.date() - timedelta(days=MAX_HISTORY_DAYS)
+    for symbol in symbols:
+        try:
+            await history_service.get_daily_bars(session, provider, cache, symbol, since, now)
+        except ProviderError as exc:
+            logger.warning("Held-symbol history refresh failed for %s: %s", symbol.symbol, exc)
 
 
 async def snapshot_equity(session: AsyncSession, now: datetime | None = None) -> int:

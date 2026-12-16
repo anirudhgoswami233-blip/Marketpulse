@@ -115,11 +115,15 @@ Update this section if commands change.
 - **Paper trading:** Decimal math in `services/portfolio_math.py` (pure). Orders use optimistic concurrency on `portfolios.version` (works on SQLite and Postgres); refuse orders on stale quotes. After `session.rollback()` re-load objects explicitly (`await session.refresh(...)`): lazy loads crash in async code.
 - **Equity history & benchmark** (`services/portfolio_history_service.py`, `jobs/portfolio_snapshots.py`): the
   `portfolio_snapshots` job (6h scheduler + hourly cron) records one equity snapshot per portfolio per
-  completed US session, valued from stored `price_bars` (no provider calls), upserted per (portfolio, date).
-  `GET /portfolio/history` returns the equity curve plus an S&P 500 (SPY) benchmark normalized to the
-  portfolio's day-one equity — DB-only at request time. The job keeps SPY's daily bars fresh via
-  `history_service` (≤1 Twelve Data credit/day; a missing benchmark symbol or provider error degrades to
-  no overlay). Reset clears the curve.
+  completed US session, valued from stored `price_bars` (a position with no bar falls back to cost),
+  upserted per (portfolio, date). To keep the curve accurate the job **first** refreshes stored daily bars
+  for the symbols users hold (`refresh_held_symbols`, US-only, capped at `HELD_REFRESH_MAX`) and for the
+  S&P 500 (SPY) benchmark, then snapshots — so held positions without bars don't pin the curve at cost. Those
+  refreshes go through `history_service`, which fetches at most one history call per symbol per completed
+  session (≤1 Twelve Data credit/day per held US symbol + 1 for SPY; serves stored bars otherwise).
+  `GET /portfolio/history` returns the equity curve plus the benchmark normalized to the portfolio's day-one
+  equity — DB-only at request time. A missing benchmark symbol or provider error degrades to no overlay.
+  Reset clears the curve.
 
 ## Coding conventions
 - **Python:** type hints everywhere, Pydantic for all I/O, async I/O (`httpx.AsyncClient`), format with `ruff format`, lint with `ruff check`.
