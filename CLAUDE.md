@@ -124,6 +124,13 @@ Update this section if commands change.
   `GET /portfolio/history` returns the equity curve plus the benchmark normalized to the portfolio's day-one
   equity — DB-only at request time. A missing benchmark symbol or provider error degrades to no overlay.
   Reset clears the curve.
+- **Risk metrics** (`services/portfolio_risk.py`, pure, no I/O, no provider calls): folded into the same
+  `GET /portfolio/history` payload (`risk`) from the already-loaded snapshots + benchmark. Annualized
+  volatility (sample sd of daily returns × √252), max drawdown (worst peak-to-trough, ≤0), and beta vs SPY
+  (cov/var over the dates both series share; benchmark returns are scale-invariant so the normalized points
+  are used). Statistical estimates stay hidden (`null`) until there's a real sample — volatility needs
+  `MIN_VOL_OBS`=5 daily returns, beta `MIN_BETA_OBS`=20 return pairs — while max drawdown shows from the
+  first decline. The UI's Risk card shows a "fills in as history builds" caveat while vol/beta are null.
 
 ## Coding conventions
 - **Python:** type hints everywhere, Pydantic for all I/O, async I/O (`httpx.AsyncClient`), format with `ruff format`, lint with `ruff check`.

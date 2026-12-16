@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { formatChange, formatMoney, formatNumber, formatPrice } from "@/lib/format";
 import { liveTotals, revaluePosition, sectorAllocation, type AllocationSlice } from "@/lib/portfolio";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
-import type { Portfolio, PortfolioHistory, PortfolioSnapshot, Trade } from "@/types/api";
+import type { Portfolio, PortfolioHistory, PortfolioSnapshot, RiskMetrics, Trade } from "@/types/api";
 
 export function PortfolioView() {
   const { authRequest } = useAuth();
@@ -97,10 +97,11 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
   const raw = history.state.kind === "ready" ? history.state.data : null;
   const ready: PortfolioHistory | null = raw
     ? Array.isArray(raw)
-      ? { snapshots: raw, benchmark: null }
+      ? { snapshots: raw, benchmark: null, risk: null }
       : raw
     : null;
   const equityPoints = ready ? ready.snapshots.map((s) => ({ date: s.date, value: Number(s.equity) })) : [];
+  const risk = ready?.risk ?? null;
   const benchmark = ready?.benchmark
     ? {
         label: ready.benchmark.label,
@@ -138,6 +139,7 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
           <PortfolioChart points={equityPoints} currency={ccy} benchmark={benchmark} />
         )}
       </Card>
+      {risk && risk.observations >= 1 && <RiskCard risk={risk} />}
       {portfolio.incomplete && (
         <p className="text-xs text-muted">
           Some positions couldn&apos;t be priced right now and are counted at cost.
@@ -236,6 +238,27 @@ function SectorAllocation({ slices, ccy }: { slices: AllocationSlice[]; ccy: str
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+function RiskCard({ risk }: { risk: RiskMetrics }) {
+  const fmt = (v: number | null, suffix: string, digits: number) =>
+    v === null ? "—" : `${v.toFixed(digits)}${suffix}`;
+  const pending = risk.volatility_pct === null || risk.beta === null;
+  return (
+    <Card title="Risk" flush>
+      <dl className="grid grid-cols-3 gap-px overflow-hidden bg-border">
+        <Stat label="Beta vs S&P 500" value={fmt(risk.beta, "", 2)} />
+        <Stat label="Volatility (annual)" value={fmt(risk.volatility_pct, "%", 1)} />
+        <Stat label="Max drawdown" value={fmt(risk.max_drawdown_pct, "%", 1)} />
+      </dl>
+      {pending && (
+        <p className="px-3 py-2 text-xs text-muted">
+          Volatility and beta fill in as history builds ({risk.observations} trading day
+          {risk.observations === 1 ? "" : "s"} so far). Beta needs about a month of snapshots.
+        </p>
+      )}
     </Card>
   );
 }

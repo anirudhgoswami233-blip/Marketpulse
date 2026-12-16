@@ -406,9 +406,17 @@ export interface BenchmarkSeries {
   points: BenchmarkPoint[];
 }
 
+export interface RiskMetrics {
+  volatility_pct: number | null; // annualized, %
+  max_drawdown_pct: number | null; // worst peak-to-trough, % (<= 0)
+  beta: number | null; // vs the benchmark
+  observations: number; // daily returns used so far
+}
+
 export interface PortfolioHistory {
   snapshots: PortfolioSnapshot[];
   benchmark: BenchmarkSeries | null;
+  risk: RiskMetrics | null;
 }
 
 export interface Portfolio {

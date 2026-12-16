@@ -316,6 +316,7 @@ describe("PortfolioView", () => {
             { date: "2026-12-09", value: "100800" },
           ],
         },
+        risk: { volatility_pct: 12.5, max_drawdown_pct: -7.0, beta: 1.1, observations: 25 },
       }),
     });
     renderWithAuth(<PortfolioView />);
@@ -328,6 +329,34 @@ describe("PortfolioView", () => {
     expect(screen.getAllByText("S&P 500 (SPY)").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("+0.50%")).toBeTruthy(); // portfolio return over the window
     expect(screen.getByText("+0.80%")).toBeTruthy(); // benchmark return
+    // Risk card shows the three metrics (enough observations, so no "building" caveat).
+    expect(screen.getByText("Beta vs S&P 500")).toBeTruthy();
+    expect(screen.getByText("1.10")).toBeTruthy();
+    expect(screen.getByText("12.5%")).toBeTruthy();
+    expect(screen.getByText("-7.0%")).toBeTruthy();
+    expect(screen.queryByText(/fill in as history builds/)).toBeNull();
+  });
+
+  it("shows max drawdown but holds beta and volatility until there's enough history", async () => {
+    mockApi({
+      ...refresh,
+      "GET /api/v1/portfolio": json({ ...portfolio, positions: [] }),
+      "GET /api/v1/portfolio/trades": json([]),
+      "GET /api/v1/portfolio/history": json({
+        snapshots: [
+          { date: "2026-12-14", equity: "100000", cash: "100000", invested: "0", realized_pnl: "0" },
+          { date: "2026-12-15", equity: "98552.50", cash: "77275", invested: "21277.50", realized_pnl: "0" },
+        ],
+        benchmark: null,
+        risk: { volatility_pct: null, max_drawdown_pct: -1.5, beta: null, observations: 1 },
+      }),
+    });
+    renderWithAuth(<PortfolioView />);
+    expect(await screen.findByText("Max drawdown")).toBeTruthy();
+    expect(screen.getByText("-1.5%")).toBeTruthy();
+    // Beta and volatility read "—" and the caveat explains why.
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/fill in as history builds/)).toBeTruthy();
   });
 
   it("tolerates an older backend that returns a bare snapshot array", async () => {
