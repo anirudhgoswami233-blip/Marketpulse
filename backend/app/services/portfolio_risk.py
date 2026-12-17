@@ -1,9 +1,9 @@
-"""Portfolio risk metrics over the equity-snapshot curve: annualized volatility, max drawdown, and beta vs
-the benchmark.
+"""Portfolio risk metrics over the equity-snapshot curve: annualized volatility, max drawdown, beta vs the
+benchmark, and the Sharpe ratio.
 
 Pure functions over return series (no I/O), computed from data the history endpoint already loads, so they
-add no provider calls. Volatility and beta are statistical estimates, so they stay hidden (None) until there
-is a real sample; max drawdown is well defined from the first decline.
+add no provider calls. Volatility, beta and Sharpe are statistical estimates, so they stay hidden (None)
+until there is a real sample; max drawdown is well defined from the first decline.
 """
 
 from __future__ import annotations
@@ -14,8 +14,11 @@ from dataclasses import dataclass
 from datetime import date
 
 TRADING_DAYS = 252
-MIN_VOL_OBS = 5  # daily returns needed before an annualized volatility is shown
+MIN_VOL_OBS = 5  # daily returns needed before an annualized volatility (and Sharpe) is shown
 MIN_BETA_OBS = 20  # return pairs needed before a beta is shown (covariance needs a real sample)
+# Assumed annual risk-free rate for the Sharpe ratio. A constant keeps the metric pure (no rate lookup or
+# provider call); adjust it here if the prevailing short rate moves materially.
+RISK_FREE_RATE = 0.04
 
 
 @dataclass
@@ -23,6 +26,7 @@ class RiskMetrics:
     volatility_pct: float | None  # annualized standard deviation of daily returns, %
     max_drawdown_pct: float | None  # worst peak-to-trough decline, % (<= 0)
     beta: float | None  # sensitivity to the benchmark's moves
+    sharpe: float | None  # annualized Sharpe ratio (excess return per unit of volatility)
     observations: int  # portfolio daily returns available
 
 
@@ -43,6 +47,20 @@ def annualized_volatility(returns: list[float]) -> float | None:
         return None
     sd = _sample_std(returns)
     return None if sd is None else sd * math.sqrt(TRADING_DAYS)
+
+
+def sharpe_ratio(returns: list[float]) -> float | None:
+    """Annualized Sharpe ratio: the mean daily return in excess of the risk-free rate, divided by the daily
+    return's standard deviation, scaled by sqrt(252). Hidden (None) until there's a real sample, or when the
+    returns are flat (zero volatility makes the ratio undefined)."""
+    if len(returns) < MIN_VOL_OBS:
+        return None
+    sd = _sample_std(returns)
+    if not sd:  # None or 0.0 -> undefined ratio
+        return None
+    daily_rf = RISK_FREE_RATE / TRADING_DAYS
+    mean_excess = sum(r - daily_rf for r in returns) / len(returns)
+    return mean_excess / sd * math.sqrt(TRADING_DAYS)
 
 
 def max_drawdown(equity: list[float]) -> float | None:
@@ -97,5 +115,6 @@ def compute(equity_by_date: dict[date, float], benchmark_by_date: dict[date, flo
         volatility_pct=None if vol is None else vol * 100.0,
         max_drawdown_pct=None if mdd is None else mdd * 100.0,
         beta=beta(port_aligned, bench_aligned),
+        sharpe=sharpe_ratio(port_returns),
         observations=len(port_returns),
     )
