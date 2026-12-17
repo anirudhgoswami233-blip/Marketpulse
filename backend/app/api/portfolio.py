@@ -343,6 +343,7 @@ async def portfolio_history(
             volatility_pct=metrics.volatility_pct,
             max_drawdown_pct=metrics.max_drawdown_pct,
             beta=metrics.beta,
+            sharpe=metrics.sharpe,
             observations=metrics.observations,
         ),
     )

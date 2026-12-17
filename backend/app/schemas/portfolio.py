@@ -135,12 +135,14 @@ class BenchmarkSeriesOut(BaseModel):
 
 
 class RiskMetricsOut(BaseModel):
-    """Risk metrics over the equity curve. volatility_pct and beta are null until there's enough history;
-    max_drawdown_pct is available from the first decline. `observations` is the daily returns used so far."""
+    """Risk metrics over the equity curve. volatility_pct, beta and sharpe are null until there's enough
+    history; max_drawdown_pct is available from the first decline. `observations` is the daily returns used
+    so far."""
 
     volatility_pct: float | None = None  # annualized, %
     max_drawdown_pct: float | None = None  # worst peak-to-trough, % (<= 0)
     beta: float | None = None  # vs the benchmark
+    sharpe: float | None = None  # annualized Sharpe ratio (excess return per unit of volatility)
     observations: int = 0
 
 

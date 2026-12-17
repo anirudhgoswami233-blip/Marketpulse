@@ -126,11 +126,14 @@ Update this section if commands change.
   Reset clears the curve.
 - **Risk metrics** (`services/portfolio_risk.py`, pure, no I/O, no provider calls): folded into the same
   `GET /portfolio/history` payload (`risk`) from the already-loaded snapshots + benchmark. Annualized
-  volatility (sample sd of daily returns × √252), max drawdown (worst peak-to-trough, ≤0), and beta vs SPY
+  volatility (sample sd of daily returns × √252), max drawdown (worst peak-to-trough, ≤0), beta vs SPY
   (cov/var over the dates both series share; benchmark returns are scale-invariant so the normalized points
-  are used). Statistical estimates stay hidden (`null`) until there's a real sample — volatility needs
-  `MIN_VOL_OBS`=5 daily returns, beta `MIN_BETA_OBS`=20 return pairs — while max drawdown shows from the
-  first decline. The UI's Risk card shows a "fills in as history builds" caveat while vol/beta are null.
+  are used), and the annualized Sharpe ratio (mean daily excess return over sd × √252, against an assumed
+  `RISK_FREE_RATE`=4%/yr constant — kept a constant so the metric stays provider-free; change it there).
+  Statistical estimates stay hidden (`null`) until there's a real sample — volatility and Sharpe need
+  `MIN_VOL_OBS`=5 daily returns (Sharpe also needs non-zero volatility), beta `MIN_BETA_OBS`=20 return pairs
+  — while max drawdown shows from the first decline. The UI's Risk card shows a "fills in as history builds"
+  caveat while vol/Sharpe/beta are null.
 
 ## Coding conventions
 - **Python:** type hints everywhere, Pydantic for all I/O, async I/O (`httpx.AsyncClient`), format with `ruff format`, lint with `ruff check`.

@@ -248,14 +248,15 @@ function RiskCard({ risk }: { risk: RiskMetrics }) {
   const pending = risk.volatility_pct === null || risk.beta === null;
   return (
     <Card title="Risk" flush>
-      <dl className="grid grid-cols-3 gap-px overflow-hidden bg-border">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden bg-border sm:grid-cols-4">
         <Stat label="Beta vs S&P 500" value={fmt(risk.beta, "", 2)} />
         <Stat label="Volatility (annual)" value={fmt(risk.volatility_pct, "%", 1)} />
+        <Stat label="Sharpe ratio" value={fmt(risk.sharpe, "", 2)} />
         <Stat label="Max drawdown" value={fmt(risk.max_drawdown_pct, "%", 1)} />
       </dl>
       {pending && (
         <p className="px-3 py-2 text-xs text-muted">
-          Volatility and beta fill in as history builds ({risk.observations} trading day
+          Volatility, Sharpe and beta fill in as history builds ({risk.observations} trading day
           {risk.observations === 1 ? "" : "s"} so far). Beta needs about a month of snapshots.
         </p>
       )}

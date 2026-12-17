@@ -381,7 +381,7 @@ def test_portfolio_history_endpoint_returns_snapshots_and_benchmark(client: Test
     risk = history["risk"]
     assert risk["observations"] == 1
     assert risk["max_drawdown_pct"] == 0.0  # 100000 -> 100500 only rises
-    assert risk["volatility_pct"] is None and risk["beta"] is None
+    assert risk["volatility_pct"] is None and risk["beta"] is None and risk["sharpe"] is None
 
 
 def test_portfolio_positions_carry_sector_from_fundamentals_cache(
