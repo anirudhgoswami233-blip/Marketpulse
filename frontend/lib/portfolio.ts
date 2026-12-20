@@ -48,44 +48,104 @@ export function liveTotals(portfolio: Portfolio, positions: LivePosition[]): Liv
   return { equity, marketValue, totalReturn, totalReturnPct: starting ? (totalReturn / starting) * 100 : null };
 }
 
+export type AllocationKind = "sector" | "position" | "marketcap" | "cash" | "unclassified";
+
 export interface AllocationSlice {
-  /** Sector name, the literal "Cash", or "Unclassified" for positions with no sector yet. */
+  /** Sector name, a holding's symbol, a market-cap bucket, "Cash", or "Unclassified" (no data yet). */
   label: string;
   value: number;
   pct: number; // share of total equity, 0–100
-  kind: "sector" | "cash" | "unclassified";
+  kind: AllocationKind;
 }
+
+/** How to break the portfolio down. */
+export type AllocationMode = "sector" | "position" | "marketcap";
 
 const UNCLASSIFIED = "Unclassified";
 const CASH = "Cash";
 
-/**
- * Portfolio value split by sector (industry), plus a Cash slice, over total equity — so the slices sum to
- * 100%. Each position counts at its live market value (cost basis when it can't be priced, matching the
- * totals). Slices are sorted largest first; Cash sorts within that order, Unclassified always sits last.
- */
-export function sectorAllocation(cash: number, positions: LivePosition[]): AllocationSlice[] {
-  const bySector = new Map<string, number>();
-  for (const p of positions) {
-    const value = p.marketValue ?? Number(p.position.cost_basis);
-    if (!Number.isFinite(value) || value <= 0) continue;
-    const label = p.position.industry?.trim() || UNCLASSIFIED;
-    bySector.set(label, (bySector.get(label) ?? 0) + value);
+const positionValue = (p: LivePosition): number => p.marketValue ?? Number(p.position.cost_basis);
+
+/** Large/Mid/Small by absolute USD market cap (the backend reports it already scaled to dollars). */
+function marketCapBucket(cap: string | null): { label: string; kind: AllocationKind } {
+  const n = cap === null ? NaN : Number(cap);
+  if (!Number.isFinite(n) || n <= 0) return { label: UNCLASSIFIED, kind: "unclassified" };
+  if (n >= 1e10) return { label: "Large-cap", kind: "marketcap" };
+  if (n >= 2e9) return { label: "Mid-cap", kind: "marketcap" };
+  return { label: "Small-cap", kind: "marketcap" };
+}
+
+function buildSlices(
+  cash: number,
+  entries: { label: string; value: number; kind: AllocationKind }[],
+): AllocationSlice[] {
+  const byLabel = new Map<string, { value: number; kind: AllocationKind }>();
+  for (const e of entries) {
+    if (!Number.isFinite(e.value) || e.value <= 0) continue;
+    const prev = byLabel.get(e.label);
+    byLabel.set(e.label, { value: (prev?.value ?? 0) + e.value, kind: e.kind });
   }
-  const total = cash + [...bySector.values()].reduce((a, b) => a + b, 0);
+  const total = cash + [...byLabel.values()].reduce((a, b) => a + b.value, 0);
   if (total <= 0) return [];
 
-  const slices: AllocationSlice[] = [...bySector].map(([label, value]) => ({
+  const slices: AllocationSlice[] = [...byLabel].map(([label, { value, kind }]) => ({
     label,
     value,
     pct: (value / total) * 100,
-    kind: label === UNCLASSIFIED ? ("unclassified" as const) : ("sector" as const),
+    kind,
   }));
   if (cash > 0) slices.push({ label: CASH, value: cash, pct: (cash / total) * 100, kind: "cash" });
 
   return slices.sort((a, b) => {
     if (a.kind === "unclassified") return 1; // Unclassified always last
     if (b.kind === "unclassified") return -1;
-    return b.value - a.value;
+    return b.value - a.value; // largest first (Cash sorts within this order)
   });
+}
+
+/**
+ * Portfolio value split by `mode` (sector, individual position, or market-cap bucket), plus a Cash slice,
+ * over total equity — so the slices sum to 100%. Each position counts at its live market value (cost basis
+ * when it can't be priced, matching the totals). Largest first; Unclassified always last.
+ */
+export function allocation(mode: AllocationMode, cash: number, positions: LivePosition[]): AllocationSlice[] {
+  const entries = positions.map((p) => {
+    if (mode === "position") {
+      return { label: p.position.display_symbol, value: positionValue(p), kind: "position" as AllocationKind };
+    }
+    if (mode === "marketcap") {
+      const bucket = marketCapBucket(p.position.market_cap);
+      return { label: bucket.label, value: positionValue(p), kind: bucket.kind };
+    }
+    const sector = p.position.industry?.trim();
+    return {
+      label: sector || UNCLASSIFIED,
+      value: positionValue(p),
+      kind: (sector ? "sector" : "unclassified") as AllocationKind,
+    };
+  });
+  return buildSlices(cash, entries);
+}
+
+/** Back-compat alias for the sector breakdown. */
+export function sectorAllocation(cash: number, positions: LivePosition[]): AllocationSlice[] {
+  return allocation("sector", cash, positions);
+}
+
+export interface Concentration {
+  top: number; // largest holding as a share of invested value (excludes cash), 0–100
+  top3: number; // top three holdings combined, same basis
+  positions: number;
+}
+
+/** How concentrated the holdings are, over invested value (cash excluded). Null when nothing is invested. */
+export function concentration(positions: LivePosition[]): Concentration | null {
+  const values = positions
+    .map(positionValue)
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .sort((a, b) => b - a);
+  const invested = values.reduce((a, b) => a + b, 0);
+  if (invested <= 0) return null;
+  const sum = (n: number) => values.slice(0, n).reduce((a, b) => a + b, 0);
+  return { top: ((values[0] ?? 0) / invested) * 100, top3: (sum(3) / invested) * 100, positions: values.length };
 }

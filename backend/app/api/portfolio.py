@@ -245,6 +245,7 @@ def _portfolio_out(
                 unrealized_pnl=pos.valuation.unrealized_pnl if pos.valuation else None,
                 unrealized_pnl_pct=pos.valuation.unrealized_pnl_pct if pos.valuation else None,
                 industry=(f.industry if (f := fundamentals.get(pos.symbol.symbol)) else None),
+                market_cap=(g.market_cap if (g := fundamentals.get(pos.symbol.symbol)) else None),
             )
             for pos in view.positions
         ],

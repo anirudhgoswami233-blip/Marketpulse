@@ -107,6 +107,7 @@ class PositionOut(BaseModel):
     unrealized_pnl: Decimal | None
     unrealized_pnl_pct: Decimal | None
     industry: str | None = None  # Finnhub sector/industry classification (for allocation); US equities only
+    market_cap: Decimal | None = None  # absolute USD (for market-cap allocation buckets); US equities only
 
 
 class PortfolioSnapshotOut(BaseModel):

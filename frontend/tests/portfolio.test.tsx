@@ -5,7 +5,7 @@ import { PortfolioView } from "@/components/portfolio/PortfolioView";
 import { WatchlistsView } from "@/components/portfolio/WatchlistsView";
 import { WhatMatters } from "@/components/portfolio/WhatMatters";
 import { TradePanel } from "@/components/stock/StockActions";
-import { liveTotals, revaluePosition, sectorAllocation } from "@/lib/portfolio";
+import { allocation, concentration, liveTotals, revaluePosition, sectorAllocation } from "@/lib/portfolio";
 import type { Portfolio, Position, SymbolInfo, Watchlist } from "@/types/api";
 import { SESSION, json, mockApi, renderWithAuth } from "./helpers";
 
@@ -226,6 +226,7 @@ const position: Position = {
   unrealized_pnl: "100",
   unrealized_pnl_pct: "10",
   industry: "Technology",
+  market_cap: "3100000000000", // ~$3.1T, large-cap
 };
 const portfolio: Portfolio = {
   id: 1,
@@ -270,6 +271,40 @@ describe("live portfolio maths", () => {
     expect(slices.find((s) => s.label === "Unclassified")?.kind).toBe("unclassified");
     expect(slices.reduce((sum, s) => sum + s.pct, 0)).toBeCloseTo(100);
   });
+
+  it("splits allocation by position and by market-cap bucket", () => {
+    const big = revaluePosition(
+      { ...position, symbol: "AAPL", display_symbol: "AAPL", last_price: "300", market_cap: "3000000000000" },
+      undefined,
+    ); // 10 * 300 = 3000, large-cap
+    const mid = revaluePosition(
+      { ...position, symbol: "MID", display_symbol: "MID", last_price: "100", market_cap: "5000000000" },
+      undefined,
+    ); // 1000, mid-cap
+    const small = revaluePosition(
+      { ...position, symbol: "SML", display_symbol: "SML", last_price: "100", market_cap: "500000000" },
+      undefined,
+    ); // 1000, small-cap
+
+    const byPosition = allocation("position", 0, [mid, big, small]);
+    expect(byPosition.map((s) => s.label)).toEqual(["AAPL", "MID", "SML"]); // largest first
+    expect(byPosition.find((s) => s.label === "AAPL")?.pct).toBeCloseTo(60);
+
+    const byCap = allocation("marketcap", 0, [big, mid, small]);
+    expect(byCap.map((s) => s.label)).toEqual(["Large-cap", "Mid-cap", "Small-cap"]);
+    expect(byCap.find((s) => s.label === "Large-cap")?.pct).toBeCloseTo(60);
+  });
+
+  it("reports holding concentration over invested value, ignoring cash", () => {
+    const a = revaluePosition({ ...position, symbol: "A", last_price: "600" }, undefined); // 6000
+    const b = revaluePosition({ ...position, symbol: "B", last_price: "300" }, undefined); // 3000
+    const c = revaluePosition({ ...position, symbol: "C", last_price: "100" }, undefined); // 1000
+    const conc = concentration([a, b, c]);
+    expect(conc?.top).toBeCloseTo(60); // 6000 / 10000
+    expect(conc?.top3).toBeCloseTo(100);
+    expect(conc?.positions).toBe(3);
+    expect(concentration([])).toBeNull();
+  });
 });
 
 describe("PortfolioView", () => {
@@ -295,6 +330,21 @@ describe("PortfolioView", () => {
     // Equity history card is present; with no snapshots yet it shows the "filling in" note.
     expect(screen.getByText("Equity history")).toBeTruthy();
     expect(screen.getByText(/equity curve is still filling in/i)).toBeTruthy();
+  });
+
+  it("toggles the allocation breakdown and shows holding concentration", async () => {
+    mockApi({
+      ...refresh,
+      "GET /api/v1/portfolio": json(portfolio),
+      "GET /api/v1/portfolio/history": json({ snapshots: [], benchmark: null }),
+      "GET /api/v1/portfolio/trades": json([]),
+    });
+    renderWithAuth(<PortfolioView />);
+    expect(await screen.findByText("Technology")).toBeTruthy(); // sector by default
+    expect(screen.getByText(/Top holding/)).toBeTruthy(); // concentration caption
+    fireEvent.click(screen.getByRole("button", { name: "Market cap" }));
+    expect(await screen.findByText("Large-cap")).toBeTruthy(); // the ~$3.1T position buckets here
+    expect(screen.queryByText("Technology")).toBeNull();
   });
 
   it("overlays the S&P 500 benchmark on the equity curve", async () => {

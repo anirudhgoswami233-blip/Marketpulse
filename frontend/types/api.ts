@@ -384,6 +384,7 @@ export interface Position {
   unrealized_pnl: DecimalString | null;
   unrealized_pnl_pct: DecimalString | null;
   industry: string | null; // Finnhub sector/industry classification (for allocation); US equities only
+  market_cap: DecimalString | null; // absolute USD (for market-cap allocation buckets); US equities only
 }
 
 export interface PortfolioSnapshot {

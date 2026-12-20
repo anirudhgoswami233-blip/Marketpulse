@@ -12,7 +12,15 @@ import { ErrorState, LocalTime, StaleBadge } from "@/components/ui/status";
 import { toApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatChange, formatMoney, formatNumber, formatPrice } from "@/lib/format";
-import { liveTotals, revaluePosition, sectorAllocation, type AllocationSlice } from "@/lib/portfolio";
+import {
+  allocation,
+  concentration,
+  liveTotals,
+  revaluePosition,
+  type AllocationMode,
+  type AllocationSlice,
+  type LivePosition,
+} from "@/lib/portfolio";
 import { useAuthedQuery } from "@/lib/useAuthedQuery";
 import type { Portfolio, PortfolioHistory, PortfolioSnapshot, RiskMetrics, Trade } from "@/types/api";
 
@@ -146,7 +154,7 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
         </p>
       )}
       {positions.length > 0 && (
-        <SectorAllocation slices={sectorAllocation(Number(portfolio.cash), positions)} ccy={ccy} />
+        <AllocationCard positions={positions} cash={Number(portfolio.cash)} ccy={ccy} />
       )}
       <Card title="Positions" flush>
         {positions.length === 0 ? (
@@ -214,12 +222,36 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
   );
 }
 
-function SectorAllocation({ slices, ccy }: { slices: AllocationSlice[]; ccy: string }) {
+const ALLOCATION_MODES: { id: AllocationMode; label: string }[] = [
+  { id: "sector", label: "Sector" },
+  { id: "position", label: "Position" },
+  { id: "marketcap", label: "Market cap" },
+];
+
+function AllocationCard({ positions, cash, ccy }: { positions: LivePosition[]; cash: number; ccy: string }) {
+  const [mode, setMode] = useState<AllocationMode>("sector");
+  const slices = allocation(mode, cash, positions);
+  const conc = concentration(positions);
   if (slices.length === 0) return null;
   const fill = (kind: AllocationSlice["kind"]) =>
     kind === "cash" ? "bg-border-strong" : kind === "unclassified" ? "bg-border" : "bg-primary";
+  const toggle = (
+    <div role="group" aria-label="Break allocation down by" className="flex gap-0.5">
+      {ALLOCATION_MODES.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          className="tab"
+          aria-pressed={mode === m.id}
+          onClick={() => setMode(m.id)}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
   return (
-    <Card title="Allocation" flush>
+    <Card title="Allocation" action={toggle} flush>
       <ul className="divide-y divide-border">
         {slices.map((s) => (
           <li key={s.label} className="px-3 py-2">
@@ -238,6 +270,13 @@ function SectorAllocation({ slices, ccy }: { slices: AllocationSlice[]; ccy: str
           </li>
         ))}
       </ul>
+      {conc && (
+        <p className="border-t border-border px-3 py-2 text-xs text-muted">
+          Top holding {conc.top.toFixed(1)}% of holdings
+          {conc.positions > 1 && <> · top 3 {conc.top3.toFixed(1)}%</>} · {conc.positions} position
+          {conc.positions === 1 ? "" : "s"}
+        </p>
+      )}
     </Card>
   );
 }

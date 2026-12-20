@@ -412,6 +412,7 @@ def test_portfolio_positions_carry_sector_from_fundamentals_cache(
 
     (after,) = client.get("/api/v1/portfolio", headers=headers).json()["positions"]
     assert after["industry"] == "Technology"
+    assert after["market_cap"] == "3000000"
 
 
 def test_portfolio_requires_auth(client: TestClient) -> None:
