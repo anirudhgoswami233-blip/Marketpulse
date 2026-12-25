@@ -41,12 +41,13 @@ def build_scheduler(container: Container) -> AsyncIOScheduler:
         max_instances=1,
         coalesce=True,
     )
-    # Price & signal alerts: evaluate every 15 minutes (prices come from the quote cache at background
-    # priority; signal alerts read stored signals). Fires are edge-triggered, so this never spams.
+    # Price & signal alerts: evaluate every 30 minutes (prices come from the quote cache at background
+    # priority; signal alerts read stored signals). Fires are edge-triggered, so this never spams, and a
+    # 30-minute cadence keeps the job's Redis footprint modest while still catching crossings promptly.
     scheduler.add_job(
         run_exclusive,
         "interval",
-        minutes=15,
+        minutes=30,
         args=[container, "alerts"],
         id="alerts",
         max_instances=1,

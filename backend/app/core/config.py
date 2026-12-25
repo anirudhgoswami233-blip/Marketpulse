@@ -70,7 +70,11 @@ class Settings(BaseSettings):
     # Finnhub's free WebSocket allows 50 symbols per connection.
     finnhub_ws_max_symbols: int = 50
     sse_max_symbols_per_client: int = 30
-    overview_refresh_open_s: int = 300
+    # Overview snapshot refresh cadence. Each open-hours cycle re-fetches the overview universe (~1 Redis
+    # command per symbol for the limiter + ~2 for the cache), so this interval is the single biggest driver
+    # of Redis command volume. 600s (10 min) keeps the grid fresh while halving that load; live prices for a
+    # symbol a user is actually viewing still stream over SSE, independent of this snapshot.
+    overview_refresh_open_s: int = 600
     overview_refresh_closed_s: int = 1800
     # Forex board base pairs cost one Twelve Data credit each per refresh (8 pairs hourly ~ 192/day).
     forex_refresh_s: int = 3600

@@ -207,6 +207,9 @@ async def refresh_snapshot(
     config = config or overview_config()
     snapshot = await load_snapshot(cache)
     partial = symbols is not None
+    # Intermediate saves exist only so the page fills in during the first (cold) warm-up. Once we already
+    # hold a full snapshot, every write is a wasted Redis command — save just once at the end instead.
+    cold_warmup = snapshot.completed_at is None
     symbols = symbols if symbols is not None else config.all_symbols()
     with background_priority():
         for index, symbol in enumerate(symbols, start=1):
@@ -219,7 +222,7 @@ async def refresh_snapshot(
                 snapshot.fetched_at[symbol] = fetched.as_of
                 snapshot.stale[symbol] = fetched.stale
                 snapshot.updated_at = datetime.now(UTC)
-            if index % SAVE_EVERY == 0:
+            if cold_warmup and index % SAVE_EVERY == 0:
                 await save_snapshot(cache, snapshot)  # let pages show progress during the first warm-up
     if not partial:
         snapshot.completed_at = datetime.now(UTC)
