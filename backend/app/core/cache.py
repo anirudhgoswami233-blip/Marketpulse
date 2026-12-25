@@ -134,7 +134,12 @@ class cached:
             key = _cache_key(self.name, func.__name__, args, kwargs)
             raw = await self.cache.get(key)
             if raw is not None:
-                return _decode(raw, get_adapter(), self.name, stale=False)
+                try:
+                    return _decode(raw, get_adapter(), self.name, stale=False)
+                except Exception:
+                    # A cache entry we can't read (corrupt, or written by an older schema) must not break the
+                    # request. Drop it and re-fetch so the entry self-heals.
+                    logger.exception("Unreadable cache entry %s; re-fetching", key)
 
             try:
                 data = await func(self, *args, **kwargs)
@@ -142,17 +147,36 @@ class cached:
                 raise
             except ProviderError as exc:
                 stale_raw = await self.cache.get(f"{key}:stale")
-                if stale_raw is None:
-                    raise
-                logger.warning("Serving stale %s.%s after provider error: %s", self.name, func.__name__, exc)
-                return _decode(stale_raw, get_adapter(), self.name, stale=True)
+                if stale_raw is not None:
+                    try:
+                        decoded = _decode(stale_raw, get_adapter(), self.name, stale=True)
+                    except Exception:
+                        logger.exception("Unreadable stale cache entry for %s.%s", self.name, func.__name__)
+                    else:
+                        logger.warning(
+                            "Serving stale %s.%s after provider error: %s", self.name, func.__name__, exc
+                        )
+                        return decoded
+                raise
+            except Exception as exc:
+                # The provider answered but we couldn't parse or handle it (e.g. an unexpected payload shape
+                # that fails model validation). Surface it as a provider error so callers degrade gracefully
+                # — handled HTTP status, stale fallback where available — instead of returning a bare 500.
+                logger.exception(
+                    "Unexpected failure in %s.%s; treating as a provider error", self.name, func.__name__
+                )
+                raise ProviderError(self.name, f"{func.__name__}: {type(exc).__name__}") from exc
 
             as_of = datetime.now(UTC)
-            payload = json.dumps(
-                {"as_of": as_of.isoformat(), "data": get_adapter().dump_python(data, mode="json")}
-            )
-            await self.cache.set(key, payload, ttl)
-            await self.cache.set(f"{key}:stale", payload, stale_ttl)
+            try:
+                payload = json.dumps(
+                    {"as_of": as_of.isoformat(), "data": get_adapter().dump_python(data, mode="json")}
+                )
+                await self.cache.set(key, payload, ttl)
+                await self.cache.set(f"{key}:stale", payload, stale_ttl)
+            except Exception:
+                # Caching is best-effort; a write (or serialization) failure must not fail a good fetch.
+                logger.exception("Failed to cache %s.%s", self.name, func.__name__)
             return Fetched[R](data=data, as_of=as_of, source=self.name)
 
         functools.update_wrapper(wrapper, func)

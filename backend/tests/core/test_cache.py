@@ -95,3 +95,38 @@ async def test_no_data_is_not_masked_by_stale_copy(clock: FakeClock) -> None:
     provider.fail_with = NoDataError("dummy", "delisted")
     with pytest.raises(NoDataError):
         await provider.get_price("AAPL")
+
+
+async def test_unexpected_error_becomes_provider_error(clock: FakeClock) -> None:
+    # A non-ProviderError from the adapter (e.g. a payload that fails model validation) must be surfaced as a
+    # ProviderError so the request degrades through the normal handler instead of returning HTTP 500.
+    provider = DummyProvider(MemoryCache(clock=clock))
+    provider.fail_with = ValueError("unexpected payload shape")
+    with pytest.raises(ProviderError):
+        await provider.get_price("AAPL")
+
+
+async def test_unreadable_cache_entry_is_dropped_and_refetched(clock: FakeClock) -> None:
+    cache = MemoryCache(clock=clock)
+    provider = DummyProvider(cache)
+    first = await provider.get_price("AAPL")
+    # Poison the fresh cache entry so it can't be decoded; the next read must re-fetch, not 500.
+    key = next(k for k in cache._data if not k.endswith(":stale"))  # type: ignore[attr-defined]
+    await cache.set(key, "not valid json", ttl_s=60)
+
+    second = await provider.get_price("AAPL")
+
+    assert provider.calls == 2  # re-fetched
+    assert second.data == first.data
+    assert not second.stale
+
+
+async def test_cache_write_failure_does_not_fail_the_request(clock: FakeClock) -> None:
+    class BrokenSetCache(MemoryCache):
+        async def set(self, key: str, value: str, ttl_s: int) -> None:
+            raise RuntimeError("cache backend down")
+
+    provider = DummyProvider(BrokenSetCache(clock=clock))
+    result = await provider.get_price("AAPL")
+    assert result.data == Price(symbol="AAPL", value=Decimal("101.25"))
+    assert not result.stale
