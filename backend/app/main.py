@@ -103,9 +103,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "Our data provider is having trouble. Please try again.",
             )
         logger.warning("Provider error on %s %s: %s", request.method, request.url.path, exc)
-        body = {"detail": message, "code": code, "provider": exc.provider}
-        body["reason"] = exc.message  # TEMP DIAGNOSTIC: surface the underlying cause; revert after reading.
-        return JSONResponse(status_code=status, content=body)
+        return JSONResponse(
+            status_code=status, content={"detail": message, "code": code, "provider": exc.provider}
+        )
 
     return app
 
