@@ -74,6 +74,16 @@ async def test_us_status_prefers_provider() -> None:
     assert us.is_open is False and us.holiday == "Thanksgiving"
 
 
+async def test_us_status_falls_back_to_schedule_when_provider_raises_unexpectedly() -> None:
+    # A malformed provider response or a cache-decode failure raises a non-ProviderError; it must not
+    # bubble up and 500 the markets page — the schedule-based status is a fine fallback.
+    provider = FakeProvider()
+    provider.status = ValueError("unexpected market-status payload")
+    (us,) = await markets_service.market_statuses(provider, MON_10AM_NY, ["US"])
+    assert us.status_source == "schedule"
+    assert us.is_open  # 10:00 NY on a Monday, from the regular schedule
+
+
 async def test_refresh_uses_background_priority_and_survives_failures() -> None:
     cache, provider = MemoryCache(), FakeProvider()
     for symbol in CONFIG.all_symbols():

@@ -94,6 +94,11 @@ async def _status_for(
     except ProviderError as exc:
         logger.info("Market status for %s unavailable, using schedule: %s", schedule.code, exc)
         return out
+    except Exception:
+        # The provider overlay is optional (see module docstring); a malformed response or a cache-decode
+        # failure must never 500 the markets page. Degrade to the schedule-based status and log the cause.
+        logger.exception("Market status for %s failed unexpectedly; using schedule", schedule.code)
+        return out
     return out.model_copy(
         update={
             "is_open": live.is_open,
