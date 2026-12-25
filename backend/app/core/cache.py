@@ -165,7 +165,7 @@ class cached:
                 logger.exception(
                     "Unexpected failure in %s.%s; treating as a provider error", self.name, func.__name__
                 )
-                detail = f"{func.__name__} raised {type(exc).__module__}.{type(exc).__name__}"
+                detail = f"{func.__name__} raised {type(exc).__module__}.{type(exc).__name__}: {exc}"[:300]
                 raise ProviderError(self.name, detail) from exc
 
             as_of = datetime.now(UTC)
