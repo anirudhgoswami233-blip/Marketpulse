@@ -15,6 +15,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// jsdom can't resolve the CSS color tokens the canvas needs, and a throwing chart unmounts the page under test.
+vi.mock("@/components/portfolio/PortfolioChartCanvas", () => ({ default: () => null }));
+
 const AAPL: SymbolInfo = {
   symbol: "AAPL",
   display_symbol: "AAPL",
