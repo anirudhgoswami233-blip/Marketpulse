@@ -142,6 +142,7 @@ Update this section if commands change.
 - Routers stay thin; logic lives in `services/`; indicator math in `signals/` stays pure (no I/O) so it's easy to test.
 - Money and prices: use `Decimal` in Python for portfolio math; format with locale-aware formatters in the UI. Always store currency alongside price.
 - Times: store UTC, convert to user/exchange timezone only for display. Market hours use the exchange's own timezone.
+- **Exchange holidays:** `app/data/holidays.json` (closures and early closes, with the official source per exchange) covers through 2027; the backend warns at startup in the last 30 days. Beyond it, only weekends are known and the UI says "regular hours". Korea's 2027 list is provisional until KRX publishes its own.
 - Every data-driven UI shows: loading skeleton, empty state, error state, and "data as of HH:MM" when cached.
 - **Visual system:** all colors, radii and type sizes are tokens in `frontend/app/globals.css` (each color written once as
   `light-dark(light, dark)`; the default Tailwind palette, shadows and large radii are switched off). Flat surfaces with

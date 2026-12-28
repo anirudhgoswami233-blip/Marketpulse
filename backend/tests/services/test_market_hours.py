@@ -3,7 +3,12 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.providers.base import MarketSession
-from app.services.market_hours import ExchangeSchedule, last_completed_session_date, status_at
+from app.services.market_hours import (
+    ExchangeSchedule,
+    last_completed_session_date,
+    session_close,
+    status_at,
+)
 from app.services.reference_data import exchange_schedules
 
 
@@ -76,3 +81,51 @@ def test_forex_closed_on_saturday_and_open_midweek(schedules: dict[str, Exchange
     assert not saturday.is_open
     assert saturday.next_change_at == utc(2026, 10, 18, 21, 0)  # Sunday 17:00 New York (EDT)
     assert status_at(schedules["OANDA"], utc(2026, 10, 21, 12, 0)).is_open
+
+
+@pytest.mark.parametrize(
+    ("code", "now", "next_open"),
+    [
+        ("L", utc(2026, 12, 28, 13, 0), utc(2026, 12, 29, 8, 0)),  # Boxing Day (observed)
+        ("TO", utc(2026, 12, 28, 15, 0), utc(2026, 12, 29, 14, 30)),
+        ("T", utc(2026, 12, 31, 1, 0), utc(2027, 1, 4, 0, 0)),  # New Year break
+        ("SS", utc(2027, 2, 5, 2, 0), utc(2027, 2, 15, 1, 30)),  # Spring Festival, ten days
+    ],
+)
+def test_holidays_close_the_market(
+    schedules: dict[str, ExchangeSchedule], code: str, now: datetime, next_open: datetime
+) -> None:
+    status = status_at(schedules[code], now)
+    assert not status.is_open
+    assert status.next_change_at == next_open
+
+
+def test_early_close(schedules: dict[str, ExchangeSchedule]) -> None:
+    morning = status_at(schedules["L"], utc(2026, 12, 31, 10, 0))
+    assert morning.is_open and morning.next_change_at == utc(2026, 12, 31, 12, 30)
+    assert not status_at(schedules["L"], utc(2026, 12, 31, 13, 0)).is_open
+    # Hong Kong half days have no afternoon session.
+    hong_kong = status_at(schedules["HK"], utc(2026, 12, 31, 4, 30))
+    assert not hong_kong.is_open and hong_kong.next_change_at == utc(2027, 1, 4, 1, 30)
+    assert last_completed_session_date(schedules["US"], utc(2027, 11, 26, 18, 30)) == date(2027, 11, 26)
+    assert session_close(schedules["US"], date(2027, 11, 26)) == utc(2027, 11, 26, 18, 0)
+
+
+def test_last_completed_session_skips_holidays(schedules: dict[str, ExchangeSchedule]) -> None:
+    monday_premarket = utc(2026, 12, 28, 13, 0)
+    assert last_completed_session_date(schedules["US"], monday_premarket) == date(2026, 12, 24)
+    assert last_completed_session_date(schedules["SS"], utc(2027, 2, 15, 1, 0)) == date(2027, 2, 4)
+
+
+def test_holiday_data_is_consistent(schedules: dict[str, ExchangeSchedule]) -> None:
+    """Catches typos: every exchange has a calendar, and each entry is a covered weekday."""
+    for code, schedule in schedules.items():
+        if not schedule.sessions:
+            continue
+        calendar = schedule.holidays
+        assert calendar is not None, code
+        assert calendar.closed.keys().isdisjoint(calendar.early_close), code
+        for day in [*calendar.closed, *calendar.early_close]:
+            assert schedule.covers(day) and day.weekday() < 5, (code, day)
+        for day, close in calendar.early_close.items():
+            assert schedule.sessions[0][0] < close < schedule.sessions[-1][1], (code, day)

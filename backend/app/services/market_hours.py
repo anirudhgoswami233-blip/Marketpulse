@@ -1,11 +1,13 @@
-"""Exchange trading-hours math from the regular schedule. Pure functions, no I/O.
+"""Exchange trading-hours math from the regular schedule and holiday calendar. Pure functions, no I/O.
 
-This doesn't know about holidays; callers overlay the provider's market status where it's available (US).
+Outside the calendar's covered dates only weekends and regular hours are known (see `covers`). Callers overlay
+the provider's market status where it's available (US).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -14,6 +16,16 @@ from app.providers.base import MarketSession
 # Forex trades 24 hours from Sunday 17:00 to Friday 17:00 New York time.
 FOREX_TZ = ZoneInfo("America/New_York")
 FOREX_ROLLOVER = time(17, 0)
+# Longer than any closure: Shanghai shuts for 10 days around Lunar New Year.
+MAX_CLOSURE_DAYS = 21
+
+
+@dataclass(frozen=True)
+class HolidayCalendar:
+    covered_from: date
+    covered_through: date
+    closed: Mapping[date, str]  # weekday closures: date -> holiday name
+    early_close: Mapping[date, time]  # local closing time on shortened days
 
 
 @dataclass(frozen=True)
@@ -23,6 +35,15 @@ class ExchangeSchedule:
     timezone: str
     region: str
     sessions: tuple[tuple[time, time], ...]  # local times; empty means 24x5 (forex)
+    holidays: HolidayCalendar | None = field(default=None, compare=False)
+
+    def covers(self, day: date) -> bool:
+        """Whether holidays on `day` are known."""
+        cal = self.holidays
+        return cal is not None and cal.covered_from <= day <= cal.covered_through
+
+    def holiday_on(self, day: date) -> str | None:
+        return self.holidays.closed.get(day) if self.holidays else None
 
 
 @dataclass(frozen=True)
@@ -33,7 +54,7 @@ class ScheduleStatus:
     next_change_at: datetime | None  # UTC time of the next open or close
 
 
-def parse_schedule(row: dict[str, object]) -> ExchangeSchedule:
+def parse_schedule(row: dict[str, object], holidays: HolidayCalendar | None = None) -> ExchangeSchedule:
     raw_sessions = row.get("sessions") or []
     assert isinstance(raw_sessions, list)
     return ExchangeSchedule(
@@ -42,6 +63,7 @@ def parse_schedule(row: dict[str, object]) -> ExchangeSchedule:
         timezone=str(row["timezone"]),
         region=str(row["region"]),
         sessions=tuple((time.fromisoformat(s[0]), time.fromisoformat(s[1])) for s in raw_sessions),
+        holidays=holidays,
     )
 
 
@@ -57,7 +79,7 @@ def status_at(schedule: ExchangeSchedule, now: datetime) -> ScheduleStatus:
 
 
 def last_completed_session_date(schedule: ExchangeSchedule, now: datetime) -> date:
-    """The most recent trading date whose regular session has fully closed (holidays not considered)."""
+    """The most recent trading date whose regular session has fully closed."""
     if not schedule.sessions:
         # 24x5 markets (forex, metals): daily bars are UTC calendar days, so the last complete one is the most
         # recent weekday before today (UTC).
@@ -67,7 +89,7 @@ def last_completed_session_date(schedule: ExchangeSchedule, now: datetime) -> da
         return day
     local = now.astimezone(ZoneInfo(schedule.timezone))
     day = local.date()
-    for _ in range(8):
+    for _ in range(MAX_CLOSURE_DAYS):
         sessions = _sessions_on(schedule, day)
         if sessions and local >= sessions[-1][1]:
             return day
@@ -76,19 +98,30 @@ def last_completed_session_date(schedule: ExchangeSchedule, now: datetime) -> da
     return day
 
 
+def session_close(schedule: ExchangeSchedule, day: date) -> datetime:
+    """When trading ended on `day`, in UTC. On a day without a session, the regular closing time."""
+    sessions = _sessions_on(schedule, day)
+    if sessions:
+        return sessions[-1][1].astimezone(UTC)
+    close = schedule.sessions[-1][1] if schedule.sessions else time(0)
+    return datetime.combine(day, close, tzinfo=ZoneInfo(schedule.timezone)).astimezone(UTC)
+
+
 def _sessions_on(schedule: ExchangeSchedule, day: date) -> list[tuple[datetime, datetime]]:
-    if day.weekday() >= 5:
+    if day.weekday() >= 5 or schedule.holiday_on(day):
         return []
     tz = ZoneInfo(schedule.timezone)
+    early = schedule.holidays.early_close.get(day) if schedule.holidays else None
     return [
-        (datetime.combine(day, s, tzinfo=tz), datetime.combine(day, e, tzinfo=tz))
+        (datetime.combine(day, s, tzinfo=tz), datetime.combine(day, min(e, early or e), tzinfo=tz))
         for s, e in schedule.sessions
+        if early is None or s < early
     ]
 
 
 def _next_open(schedule: ExchangeSchedule, local: datetime) -> datetime | None:
     day = local.date()
-    for _ in range(8):
+    for _ in range(MAX_CLOSURE_DAYS):
         for start, _end in _sessions_on(schedule, day):
             if start > local:
                 return start.astimezone(UTC)

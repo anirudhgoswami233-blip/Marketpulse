@@ -7,7 +7,7 @@ import asyncio
 import logging
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -24,6 +24,7 @@ from app.providers import finnhub, fred
 from app.providers.base import MacroDataProvider, MarketDataProvider
 from app.providers.fallback import twelvedata
 from app.providers.registry import ProviderRegistry, UnconfiguredMacroProvider, UnconfiguredProvider
+from app.services.reference_data import holiday_calendars
 from app.ws.finnhub_stream import FinnhubStream
 from app.ws.hub import PriceHub
 
@@ -105,8 +106,18 @@ def check_shared_state(settings: Settings) -> None:
     )
 
 
+def check_holiday_coverage() -> None:
+    covered_through = min(c.covered_through for c in holiday_calendars().values())
+    if covered_through - datetime.now(UTC).date() < timedelta(days=30):
+        logger.warning(
+            "Exchange holidays are only known through %s; add next year to app/data/holidays.json",
+            covered_through,
+        )
+
+
 def build_container(settings: Settings) -> Container:
     check_shared_state(settings)
+    check_holiday_coverage()
     cache = build_cache(settings.redis_url)
     clients: list[httpx.AsyncClient] = []
 

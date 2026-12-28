@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
@@ -25,7 +24,12 @@ from app.schemas.markets import (
     RegionOverview,
     SectorTile,
 )
-from app.services.market_hours import ExchangeSchedule, last_completed_session_date, status_at
+from app.services.market_hours import (
+    ExchangeSchedule,
+    last_completed_session_date,
+    session_close,
+    status_at,
+)
 from app.services.reference_data import OverviewConfig, exchange_schedules, overview_config
 
 logger = logging.getLogger(__name__)
@@ -75,6 +79,7 @@ async def _status_for(
     provider: MarketDataProvider, schedule: ExchangeSchedule, now: datetime
 ) -> MarketStatusOut:
     computed = status_at(schedule, now)
+    local_day = computed.local_time.date()
     out = MarketStatusOut(
         exchange=schedule.code,
         name=schedule.name,
@@ -83,9 +88,9 @@ async def _status_for(
         local_time=computed.local_time,
         is_open=computed.is_open,
         session=computed.session,
-        holiday=None,
+        holiday=schedule.holiday_on(local_day),
         next_change_at=computed.next_change_at,
-        status_source="schedule",
+        status_source="calendar" if schedule.covers(local_day) else "schedule",
     )
     if schedule.code not in PROVIDER_STATUS_EXCHANGES:
         return out
@@ -103,7 +108,7 @@ async def _status_for(
         update={
             "is_open": live.is_open,
             "session": live.session,
-            "holiday": live.holiday,
+            "holiday": live.holiday or (None if live.is_open else out.holiday),
             "status_source": "provider",
         }
     )
@@ -186,8 +191,7 @@ async def should_refresh(
         return True
     schedule = exchange_schedules()["US"]
     last_session = last_completed_session_date(schedule, now)
-    close = datetime.combine(last_session, schedule.sessions[-1][1], tzinfo=ZoneInfo(schedule.timezone))
-    if snapshot.completed_at < close.astimezone(UTC) + timedelta(minutes=5):
+    if snapshot.completed_at < session_close(schedule, last_session) + timedelta(minutes=5):
         return True  # still need the closing prices
     return now - snapshot.completed_at > closed_interval
 

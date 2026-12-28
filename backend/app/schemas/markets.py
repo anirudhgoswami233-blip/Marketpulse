@@ -16,7 +16,8 @@ class MarketStatusOut(BaseModel):
     session: MarketSession
     holiday: str | None
     next_change_at: datetime | None
-    # "provider": live status from our data provider (knows holidays); "schedule": regular hours only
+    # "provider": live status from our data provider ; "calendar": trading hours and our holiday
+    # calendar; "schedule": regular hours only, holidays unknown
     status_source: str
 
 

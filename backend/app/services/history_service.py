@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +16,7 @@ from app.core.errors import ProviderError
 from app.db import dialect_insert
 from app.models import PriceBar, Symbol
 from app.providers.base import Bar, Bars, Interval, MarketDataProvider
-from app.services.market_hours import last_completed_session_date
+from app.services.market_hours import last_completed_session_date, session_close
 from app.services.reference_data import exchange_schedules
 
 logger = logging.getLogger(__name__)
@@ -75,8 +74,7 @@ async def get_daily_bars(
         )
         for row in rows
     ]
-    close = schedule.sessions[-1][1] if schedule.sessions else time(0)
-    as_of = _session_close(latest, schedule.timezone, close) if latest else now
+    as_of = session_close(schedule, latest) if latest else now
     return Fetched[Bars](
         data=Bars(
             symbol=symbol.symbol,
@@ -128,10 +126,6 @@ async def _store(session: AsyncSession, symbol_id: int, bars: list[Bar], up_to: 
             set_={c: stmt.excluded[c] for c in ("open", "high", "low", "close", "volume", "source")},
         )
         await session.execute(stmt)
-
-
-def _session_close(day: date, tz: str, close: time) -> datetime:
-    return datetime.combine(day, close, tzinfo=ZoneInfo(tz)).astimezone(UTC)
 
 
 def since_days(days: int, now: datetime | None = None) -> date:

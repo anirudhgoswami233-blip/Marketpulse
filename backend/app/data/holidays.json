@@ -1,0 +1,231 @@
+{
+  "_about": "Weekday closures and early closes (local time) per exchange. Weekends are omitted. Dates outside covered_from..covered_through fall back to regular weekday hours. Add the next year each December from the sources below.",
+  "covered_from": "2026-12-24",
+  "covered_through": "2027-12-31",
+  "calendars": [
+    {
+      "exchanges": ["US"],
+      "source": "https://www.nyse.com/trade/hours-calendars",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2027-01-01": "New Year's Day",
+        "2027-01-18": "Martin Luther King, Jr. Day",
+        "2027-02-15": "Washington's Birthday",
+        "2027-03-26": "Good Friday",
+        "2027-05-31": "Memorial Day",
+        "2027-06-18": "Juneteenth (observed)",
+        "2027-07-05": "Independence Day (observed)",
+        "2027-09-06": "Labor Day",
+        "2027-11-25": "Thanksgiving Day",
+        "2027-12-24": "Christmas Day (observed)"
+      },
+      "early_close": {"2026-12-24": "13:00", "2027-11-26": "13:00"}
+    },
+    {
+      "exchanges": ["TO"],
+      "source": "https://www.tsx.com/en/trading/calendars-and-trading-hours/calendar",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2026-12-28": "Boxing Day (observed)",
+        "2027-01-01": "New Year's Day",
+        "2027-02-15": "Family Day",
+        "2027-03-26": "Good Friday",
+        "2027-05-24": "Victoria Day",
+        "2027-07-01": "Canada Day",
+        "2027-08-02": "Civic Holiday",
+        "2027-09-06": "Labour Day",
+        "2027-10-11": "Thanksgiving Day",
+        "2027-12-27": "Christmas Day (observed)",
+        "2027-12-28": "Boxing Day (observed)"
+      },
+      "early_close": {"2026-12-24": "13:00", "2027-12-24": "13:00"}
+    },
+    {
+      "exchanges": ["L"],
+      "source": "https://www.londonstockexchange.com/en/resources/markets-products/business-days",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2026-12-28": "Boxing Day (observed)",
+        "2027-01-01": "New Year's Day",
+        "2027-03-26": "Good Friday",
+        "2027-03-29": "Easter Monday",
+        "2027-05-03": "Early May Bank Holiday",
+        "2027-05-31": "Spring Bank Holiday",
+        "2027-08-30": "Summer Bank Holiday",
+        "2027-12-27": "Christmas Day (observed)",
+        "2027-12-28": "Boxing Day (observed)"
+      },
+      "early_close": {"2026-12-24": "12:30", "2026-12-31": "12:30", "2027-12-24": "12:30", "2027-12-31": "12:30"}
+    },
+    {
+      "exchanges": ["DE"],
+      "source": "https://www.cashmarket.deutsche-boerse.com/cash-en/trading/trading-calendar-and-trading-hours",
+      "closed": {
+        "2026-12-24": "Christmas Eve",
+        "2026-12-25": "Christmas Day",
+        "2026-12-31": "New Year's Eve",
+        "2027-01-01": "New Year's Day",
+        "2027-03-26": "Good Friday",
+        "2027-03-29": "Easter Monday",
+        "2027-12-24": "Christmas Eve",
+        "2027-12-31": "New Year's Eve"
+      },
+      "early_close": {"2026-12-30": "14:00"}
+    },
+    {
+      "exchanges": ["PA", "AS"],
+      "source": "https://www.euronext.com/en/trading/trading-hours-holidays",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2027-01-01": "New Year's Day",
+        "2027-03-26": "Good Friday",
+        "2027-03-29": "Easter Monday"
+      },
+      "early_close": {"2026-12-24": "14:05", "2026-12-31": "14:05", "2027-12-24": "14:05", "2027-12-31": "14:05"}
+    },
+    {
+      "exchanges": ["SW"],
+      "source": "https://www.six-group.com/dam/download/the-swiss-stock-exchange/trading/trading-provisions/regulation/trading-guides/trading-calendar-2027.pdf",
+      "closed": {
+        "2026-12-24": "Christmas Eve",
+        "2026-12-25": "Christmas Day",
+        "2026-12-31": "New Year's Eve",
+        "2027-01-01": "New Year's Day",
+        "2027-03-26": "Good Friday",
+        "2027-03-29": "Easter Monday",
+        "2027-05-06": "Ascension Day",
+        "2027-05-17": "Whit Monday",
+        "2027-12-24": "Christmas Eve",
+        "2027-12-31": "New Year's Eve"
+      }
+    },
+    {
+      "exchanges": ["NS", "BO"],
+      "source": "https://nsearchives.nseindia.in/content/circulars/CMTR78111.pdf",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2027-01-26": "Republic Day",
+        "2027-03-10": "Id-Ul-Fitr",
+        "2027-03-22": "Holi",
+        "2027-03-26": "Good Friday",
+        "2027-04-14": "Dr. Ambedkar Jayanti",
+        "2027-04-15": "Ram Navami",
+        "2027-04-19": "Mahavir Jayanti",
+        "2027-05-17": "Bakri Id",
+        "2027-06-16": "Muharram",
+        "2027-10-29": "Diwali"
+      }
+    },
+    {
+      "exchanges": ["T"],
+      "source": "https://www.jpx.co.jp/english/corporate/about-jpx/calendar/index.html",
+      "closed": {
+        "2026-12-31": "Year-end holiday",
+        "2027-01-01": "New Year's Day",
+        "2027-01-11": "Coming of Age Day",
+        "2027-02-11": "National Foundation Day",
+        "2027-02-23": "Emperor's Birthday",
+        "2027-03-22": "Vernal Equinox (observed)",
+        "2027-04-29": "Showa Day",
+        "2027-05-03": "Constitution Memorial Day",
+        "2027-05-04": "Greenery Day",
+        "2027-05-05": "Children's Day",
+        "2027-07-19": "Marine Day",
+        "2027-08-11": "Mountain Day",
+        "2027-09-20": "Respect for the Aged Day",
+        "2027-09-23": "Autumnal Equinox",
+        "2027-10-11": "Sports Day",
+        "2027-11-03": "Culture Day",
+        "2027-11-23": "Labor Thanksgiving Day",
+        "2027-12-31": "Year-end holiday"
+      }
+    },
+    {
+      "exchanges": ["HK"],
+      "source": "https://www.hkex.com.hk/News/HKEX-Calendar?sc_lang=en",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2027-01-01": "New Year's Day",
+        "2027-02-08": "Lunar New Year",
+        "2027-02-09": "Lunar New Year",
+        "2027-03-26": "Good Friday",
+        "2027-03-29": "Easter Monday",
+        "2027-04-05": "Ching Ming Festival",
+        "2027-05-13": "Buddha's Birthday",
+        "2027-06-09": "Tuen Ng Festival",
+        "2027-07-01": "HKSAR Establishment Day",
+        "2027-09-16": "Day after Mid-Autumn Festival",
+        "2027-10-01": "National Day",
+        "2027-10-08": "Chung Yeung Festival",
+        "2027-12-27": "Christmas holiday"
+      },
+      "early_close": {
+        "2026-12-24": "12:00", "2026-12-31": "12:00", "2027-02-05": "12:00", "2027-12-24": "12:00", "2027-12-31": "12:00"
+      }
+    },
+    {
+      "exchanges": ["SS", "SZ"],
+      "source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/",
+      "closed": {
+        "2027-01-01": "New Year's Day",
+        "2027-02-05": "Spring Festival",
+        "2027-02-08": "Spring Festival",
+        "2027-02-09": "Spring Festival",
+        "2027-02-10": "Spring Festival",
+        "2027-02-11": "Spring Festival",
+        "2027-02-12": "Spring Festival",
+        "2027-04-05": "Qingming Festival",
+        "2027-05-03": "Labour Day",
+        "2027-05-04": "Labour Day",
+        "2027-05-05": "Labour Day",
+        "2027-06-09": "Dragon Boat Festival",
+        "2027-09-15": "Mid-Autumn Festival",
+        "2027-10-01": "National Day",
+        "2027-10-04": "National Day",
+        "2027-10-05": "National Day",
+        "2027-10-06": "National Day",
+        "2027-10-07": "National Day"
+      }
+    },
+    {
+      "exchanges": ["KS"],
+      "source": "Provisional: Korean government public holidays for 2027 plus KRX's fixed 31 December closure. KRX hadn't published its own 2027 list on 2026-12-28; check https://global.krx.co.kr",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2026-12-31": "Year-end closing",
+        "2027-01-01": "New Year's Day",
+        "2027-02-08": "Seollal",
+        "2027-02-09": "Seollal (observed)",
+        "2027-03-01": "Independence Movement Day",
+        "2027-05-03": "Labour Day (observed)",
+        "2027-05-05": "Children's Day",
+        "2027-05-13": "Buddha's Birthday",
+        "2027-07-19": "Constitution Day (observed)",
+        "2027-08-16": "Liberation Day (observed)",
+        "2027-09-14": "Chuseok",
+        "2027-09-15": "Chuseok",
+        "2027-09-16": "Chuseok",
+        "2027-10-04": "National Foundation Day (observed)",
+        "2027-10-11": "Hangul Day (observed)",
+        "2027-12-27": "Christmas Day (observed)",
+        "2027-12-31": "Year-end closing"
+      }
+    },
+    {
+      "exchanges": ["AX"],
+      "source": "https://www.asx.com.au/markets/market-resources/trading-hours-calendar/cash-market-trading-hours/trading-calendar",
+      "closed": {
+        "2026-12-25": "Christmas Day",
+        "2026-12-28": "Boxing Day (observed)",
+        "2027-01-01": "New Year's Day",
+        "2027-01-26": "Australia Day",
+        "2027-03-26": "Good Friday",
+        "2027-03-29": "Easter Monday",
+        "2027-06-14": "King's Birthday",
+        "2027-12-27": "Christmas Day (observed)",
+        "2027-12-28": "Boxing Day (observed)"
+      },
+      "early_close": {"2026-12-24": "14:10", "2026-12-31": "14:10", "2027-12-24": "14:10", "2027-12-31": "14:10"}
+    }
+  ]
+}

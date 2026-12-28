@@ -39,7 +39,7 @@ export interface MarketStatus {
   session: MarketSession;
   holiday: string | null;
   next_change_at: IsoDateTime | null;
-  status_source: "provider" | "schedule";
+  status_source: "provider" | "calendar" | "schedule";
 }
 
 export interface IndexCard {

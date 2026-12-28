@@ -131,3 +131,11 @@ async def test_partial_refresh_tops_up_without_marking_the_snapshot_complete() -
     assert set(snapshot.quotes) == {"SPY", "INDA", "AAA", "BBB", "CCC", "DDD"}
     assert snapshot.completed_at is None  # the scheduled full refresh still runs
     assert markets_service.missing_brief_symbols(snapshot, CONFIG) == []
+
+
+async def test_status_names_the_holiday_from_our_calendar() -> None:
+    boxing_day = datetime(2026, 12, 28, 13, 0, tzinfo=UTC)
+    london, xetra = await markets_service.market_statuses(FakeProvider(), boxing_day, ["L", "DE"])
+    assert not london.is_open and london.holiday == "Boxing Day (observed)"
+    assert london.status_source == "calendar"
+    assert xetra.is_open and xetra.holiday is None

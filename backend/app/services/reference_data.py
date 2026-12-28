@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import date, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app.services.market_hours import ExchangeSchedule, parse_schedule
+from app.services.market_hours import ExchangeSchedule, HolidayCalendar, parse_schedule
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -58,7 +59,25 @@ def exchange_rows() -> tuple[dict[str, Any], ...]:
 
 @lru_cache
 def exchange_schedules() -> dict[str, ExchangeSchedule]:
-    return {row["code"]: parse_schedule(row) for row in exchange_rows()}
+    calendars = holiday_calendars()
+    return {row["code"]: parse_schedule(row, calendars.get(row["code"])) for row in exchange_rows()}
+
+
+@lru_cache
+def holiday_calendars() -> dict[str, HolidayCalendar]:
+    raw = _load("holidays.json")
+    return {
+        code: HolidayCalendar(
+            covered_from=date.fromisoformat(raw["covered_from"]),
+            covered_through=date.fromisoformat(raw["covered_through"]),
+            closed={date.fromisoformat(d): name for d, name in c["closed"].items()},
+            early_close={
+                date.fromisoformat(d): time.fromisoformat(t) for d, t in c.get("early_close", {}).items()
+            },
+        )
+        for c in raw["calendars"]
+        for code in c["exchanges"]
+    }
 
 
 @lru_cache
