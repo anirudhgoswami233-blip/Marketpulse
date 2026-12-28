@@ -19,17 +19,18 @@ export function MarketStatusList({ markets }: { markets: MarketStatus[] }) {
       {markets.map((m) => {
         // Local exchange time keeps ticking on the client; before hydration show the server's snapshot.
         const localIso = now ? new Date(now).toISOString() : m.local_time;
-        const label = m.holiday ? `Holiday: ${m.holiday}` : SESSION_LABEL[m.is_open ? "regular" : m.session];
+        const label = m.holiday ? "Holiday" : SESSION_LABEL[m.is_open ? "regular" : m.session];
         return (
           <li key={m.exchange} className="flex items-center justify-between gap-3 px-3 py-1.5">
             <div className="min-w-0">
               <p className="truncate text-[13px] text-primary" title={m.name}>
                 {m.name}
               </p>
-              <p className="tabular truncate text-2xs text-muted">
-                {formatTimeIn(localIso, m.timezone)} local
+              <p className="tabular text-2xs text-muted">
+                {/* On a holiday the reason matters more than the local time. Long names wrap, so the time is never cut off. */}
+                {m.holiday ?? `${formatTimeIn(localIso, m.timezone)} local`}
                 {m.next_change_at && now && (
-                  <> · {m.is_open ? "closes" : "opens"} {formatCountdown(m.next_change_at, now)}</>
+                  <> · <span className="whitespace-nowrap">{m.is_open ? "closes" : "opens"} {formatCountdown(m.next_change_at, now)}</span></>
                 )}
                 {m.status_source === "schedule" && " · regular hours"}
               </p>
