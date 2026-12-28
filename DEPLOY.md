@@ -7,14 +7,14 @@ Everything runs on free tiers:
 | Frontend (Next.js) | **Vercel** (Hobby) | Proxies `/api/v1/*` to the backend, so the sign-in cookie is first-party |
 | Backend (FastAPI) | **Render** free web service | Sleeps after ~15 idle minutes; runs migrations on every start |
 | PostgreSQL | **Neon** (Free) | Scales to zero when idle and wakes on connect |
-| Redis (cache + rate limiter) | **Upstash** (Free) | Required outside dev, so every process shares one rate limiter |
+| Redis (cache + rate limiter) | **Render Key Value** (Free) | Required outside dev, so every process shares one rate limiter |
 | Daily jobs while Render sleeps | **GitHub Actions** schedule | Hourly call to a secret-protected jobs endpoint |
 
 ```
 browser ──► https://<app>.vercel.app ── pages (SSR) ───────────────┐
    │              └─ /api/v1/* (rewrite proxy) ───────────────────►│
    └─ live prices (SSE, direct) ──────────────────────────────────►├─► https://<api>.onrender.com ─► Neon (Postgres)
-GitHub Actions (hourly) ── POST /api/v1/internal/jobs/run ────────►│                              └► Upstash (Redis)
+GitHub Actions (hourly) ── POST /api/v1/internal/jobs/run ────────►│                              └► Render Key Value (Redis)
                                                                    └─► Finnhub · Twelve Data · FRED
 ```
 
@@ -37,8 +37,8 @@ proxy isn't meant to hold long-lived streams.
 - Have a password manager or scratch note open: you'll copy a few URLs and secrets between dashboards.
   Never commit them.
 
-Pick regions close together. For example, Render *Oregon*, Neon *AWS US West 2 (Oregon)* and Upstash
-*us-west-2*, or Frankfurt for all three. Every request crosses between them.
+Pick regions close together. For example, Render *Oregon* and Neon *AWS US West 2 (Oregon)*, or Frankfurt for
+both. Every request crosses between them. The Key Value store must be in the **same region** as the API.
 
 ## 1. Neon (PostgreSQL)
 
@@ -54,25 +54,25 @@ Pick regions close together. For example, Render *Oregon*, Neon *AWS US West 2 (
      `postgresql+asyncpg://…?ssl=require` form that asyncpg needs and drops `channel_binding`.
 3. This is **`DATABASE_URL`**.
 
-## 2. Upstash (Redis)
+## 2. Render Key Value (Redis)
 
-1. Sign up at [upstash.com](https://upstash.com), then **Redis → Create database**. Pick the region near
-   Render, the free plan, and leave eviction **off**: rate-limit counters must not be evicted.
-2. On the database page, under **Connect**, choose the **redis-cli / TCP** connection (not the REST API) and copy
-   the URL. It starts with **`rediss://`** (two s's: TLS), e.g.
-   `rediss://default:AbC…@usw2-xxxx.upstash.io:6379`.
+1. Sign up at [render.com](https://render.com) with GitHub, then **New → Key Value**. Choose the region you'll use
+   for the API, the **Free** plan and the **`allkeys-lru`** memory policy. The free store holds 25 MB, so old
+   cache entries must be evicted; with `noeviction`, writes would fail once it fills up.
+2. When its status is **Available**, copy the **Internal** URL from **Connections**. It starts with `redis://` and
+   only works from Render services in the same region.
 3. This is **`REDIS_URL`**.
 
 ## 3. Render (backend)
 
-1. Sign up at [render.com](https://render.com) with GitHub, then **New → Blueprint** and pick this repository.
+1. In Render, choose **New → Blueprint** and pick this repository.
    Render reads [`render.yaml`](render.yaml) and proposes the `marketpulse-api` free web service.
 2. It asks for every variable marked `sync: false`. Fill them in:
 
    | Variable | Value |
    |---|---|
    | `DATABASE_URL` | Neon connection string from step 1 |
-   | `REDIS_URL` | Upstash `rediss://` URL from step 2 |
+   | `REDIS_URL` | Key Value Internal URL (`redis://…`) from step 2 |
    | `FINNHUB_API_KEY` | Your Finnhub key |
    | `TWELVEDATA_API_KEY` | Your Twelve Data key |
    | `FRED_API_KEY` | Your FRED key |
@@ -191,7 +191,7 @@ tab).
 | `ENV` | yes | render.yaml | `production`. Anything but `dev` enforces `JWT_SECRET` and `REDIS_URL` |
 | `PYTHON_VERSION` | yes | render.yaml | `3.12.10` |
 | `DATABASE_URL` | yes | you | Neon direct connection string |
-| `REDIS_URL` | yes | you | Upstash `rediss://…` URL. The server refuses to start without it outside dev |
+| `REDIS_URL` | yes | you | Render Key Value Internal URL (`redis://…`). The server refuses to start without it outside dev |
 | `JWT_SECRET` | yes | render.yaml (`generateValue`) | ≥ 32 chars. Rotating it signs everyone out |
 | `CRON_SECRET` | for jobs | render.yaml (`generateValue`) | Bearer token for `/api/v1/internal/jobs*`. Empty disables those endpoints (404) |
 | `COOKIE_SECURE` | yes | render.yaml | `true` (HTTPS only) |
@@ -200,7 +200,7 @@ tab).
 | `FINNHUB_API_KEY` | yes | you | Quotes, live trades, profiles, news, calendars |
 | `TWELVEDATA_API_KEY` | yes | you | Charts/indicators, forex, gold |
 | `FRED_API_KEY` | for Macro | you | Macro dashboard |
-| `OVERVIEW_REFRESH_OPEN_S` / `OVERVIEW_REFRESH_CLOSED_S` | no | render.yaml | `600` / `3600`. Overview snapshot cadence (keeps Upstash usage low) |
+| `OVERVIEW_REFRESH_OPEN_S` / `OVERVIEW_REFRESH_CLOSED_S` | no | render.yaml | `600` / `3600`. Overview snapshot cadence (spares the Finnhub budget) |
 | `LOG_LEVEL` | no | — | Default `INFO` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | no | you | Emailed briefs. Render's free instances block outbound SMTP ports (at the time of writing), so emailed briefs need a paid instance or a provider on another port |
 | `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS` | only with SMTP | you | Required before any brief email is sent: the public site URL (used for the unsubscribe link in every email) and the sender's physical postal address (printed in every email's footer) |
@@ -238,22 +238,20 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
 - **Neon free:** 0.5 GB storage and a monthly compute allowance; it suspends after 5 idle minutes. The first
   query after that takes a moment longer. The connection pool pings before use, so stale connections are
   replaced.
-- **Upstash free:** a monthly command quota (500K at the time of writing; check their pricing page). A
-  cache hit costs 1 command. An uncached provider call costs 9: 3 for the cache and 6 for the limiter, because
-  Upstash bills a Lua script plus every command inside it. Background jobs reserve limiter slots 10 at a time,
-  which brings that to about 4.
-  - **Overview snapshot:** about 55 quotes per refresh. At the 10-minute open / 60-minute closed cadence set
-    in render.yaml, plus the hourly forex board, that's an estimated 200K commands a month, plus visitor
-    traffic.
-  - **When the quota runs out:** the API falls back to an in-process cache and limiter and retries Redis every
-    minute, so pages keep working. Until Redis recovers, a restart loses cached data and the Twelve Data count.
-  - **Watching usage:** check Upstash's dashboard in the first week. If usage climbs, raise
-    `OVERVIEW_REFRESH_OPEN_S`.
+- **Render Key Value free:** 25 MB, 50 connections, one free store per workspace, and nothing is saved to disk.
+  - **When it restarts:** cached data and the daily Twelve Data count are lost. Pages refill within a few minutes.
+  - **When it's unreachable:** the API falls back to an in-process cache and limiter and retries every minute, so
+    pages keep working.
+  - **Checking it's really used:** `cache_backend` in `/api/v1/system/status` only shows that `REDIS_URL` is set.
+    Look for `Redis … failed` in the Render logs instead.
+  - **Why not Upstash:** its free plan allows 500K commands a month, which this app used up in December 2026. It
+    still works as a drop-in `REDIS_URL` (`rediss://…`); usage is now an estimated 200K a month plus visitors.
 - **GitHub Actions:** free and unlimited for public repos. Private repos get 2,000 minutes a month, and each
   hourly run bills 1–3 minutes (~600–1,500 a month). To save minutes, change the cron to every 2 hours. To get
   briefs closer to the minute on a public repo, use `*/30`.
 - **Data vendors** are unchanged: Finnhub 50/min, and Twelve Data 7/min and 750/day per key. Production's
-  limiter lives in Redis, so restarts and redeploys don't reset the daily Twelve Data count.
+  limiter lives in Redis, so API restarts and redeploys don't reset the daily Twelve Data count (a Key Value
+  restart does).
 
 ## Security notes
 

@@ -1,5 +1,6 @@
 # Render Blueprint for the MarketPulse API (free web service). See DEPLOY.md.
-# Postgres is on Neon and Redis on Upstash, so their URLs are entered in the Render dashboard (sync: false).
+# Postgres is on Neon and Redis is a separately created Render Key Value store, so their URLs are entered in the
+# Render dashboard (sync: false).
 services:
   - type: web
     name: marketpulse-api
@@ -23,8 +24,8 @@ services:
         value: production
       - key: COOKIE_SECURE
         value: "true"
-      # Upstash's free plan has a monthly command quota; refreshing the overview less often keeps well inside
-      # it. Live prices still come over the WebSocket.
+      # Refreshing the overview less often spares the Finnhub budget (and a metered Redis plan's quota, if used).
+      # Live prices still come over the WebSocket.
       - key: OVERVIEW_REFRESH_OPEN_S
         value: "600"
       - key: OVERVIEW_REFRESH_CLOSED_S

@@ -87,7 +87,7 @@ data.
 ```
 Browser ── Next.js (Vercel) ───────────────► FastAPI (Render) ──► Postgres (Neon)
   │          · server components (cached)          │   · services → provider registry
-  │          · /api/v1/* proxied first-party       │   · rate limiter + cache (Redis / Upstash)
+  │          · /api/v1/* proxied first-party       │   · rate limiter + cache (Redis)
   │                                                 │   · APScheduler jobs
   └── SSE /stream ◄───── fan-out hub ◄── one shared WebSocket ──► Finnhub / Twelve Data / FRED
 ```
@@ -191,7 +191,7 @@ fetch stub on the frontend).
 ## Deploying
 
 [DEPLOY.md](DEPLOY.md) walks through a free-tier production setup: Vercel (frontend), Render (backend),
-Neon (Postgres), Upstash (Redis), and a GitHub Actions schedule that runs the daily jobs while Render sleeps.
+Neon (Postgres), Render Key Value (Redis), and a GitHub Actions schedule that runs the daily jobs while Render sleeps.
 Vercel proxies `/api/v1/*` to Render so the refresh cookie stays first-party; SSE connects directly.
 
 ## Project layout
