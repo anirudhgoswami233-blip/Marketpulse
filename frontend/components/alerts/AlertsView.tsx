@@ -144,7 +144,7 @@ export function AlertsView() {
               </p>
             )}
             <p className="text-2xs text-muted">
-              Signal alerts cover US-listed stocks. We check about every 15 minutes; each alert fires once per
+              Signal alerts cover US-listed stocks. We check about every 30 minutes; each alert fires once per
               crossing. Educational information, not financial advice.
             </p>
           </form>

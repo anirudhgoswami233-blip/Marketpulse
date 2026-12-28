@@ -231,7 +231,7 @@ function AlertPanel({ info }: { info: SymbolInfo }) {
             )}
           </p>
         )}
-        <p className="text-2xs text-muted">We check about every 15 minutes. Not financial advice.</p>
+        <p className="text-2xs text-muted">We check about every 30 minutes. Not financial advice.</p>
       </form>
     </section>
   );
