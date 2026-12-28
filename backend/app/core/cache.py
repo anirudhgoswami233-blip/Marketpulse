@@ -18,6 +18,7 @@ from typing import Any, Concatenate, Protocol, get_type_hints
 from pydantic import BaseModel, TypeAdapter
 
 from app.core.errors import NoDataError, ProviderError
+from app.core.redis_guard import CLIENT_OPTIONS, REDIS_FAILURES, CircuitBreaker
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class RedisCache:
     def __init__(self, url: str) -> None:
         from redis.asyncio import Redis
 
-        self._redis: Redis = Redis.from_url(url, decode_responses=True)
+        self._redis: Redis = Redis.from_url(url, **CLIENT_OPTIONS)
 
     async def get(self, key: str) -> str | None:
         value = await self._redis.get(key)
@@ -88,8 +89,75 @@ class RedisCache:
         await self._redis.aclose()
 
 
+class ResilientCache:
+    """Redis, with an in-process overlay for whatever Redis refuses to store.
+
+    Reads and writes have separate breakers because a spent command quota rejects writes while still serving
+    reads, and those older entries are useful as stale copies. The overlay is read first: it only holds
+    values newer than what Redis has.
+    """
+
+    _DELETED = "\x00deleted"
+    _DELETED_TTL_S = 24 * 3600
+
+    def __init__(
+        self,
+        primary: CacheBackend,
+        overlay: MemoryCache | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._primary = primary
+        # Smaller than the dev cache: price-history payloads are large and the host has little memory.
+        self._overlay = overlay or MemoryCache(max_entries=2_000)
+        self._reads = CircuitBreaker("cache reads", clock=clock)
+        self._writes = CircuitBreaker("cache writes", clock=clock)
+
+    async def get(self, key: str) -> str | None:
+        local = await self._overlay.get(key)
+        if local is not None:
+            return None if local == self._DELETED else local
+        if not self._reads.allows():
+            return None
+        try:
+            value = await self._primary.get(key)
+        except REDIS_FAILURES as exc:
+            self._reads.failed(exc)
+            return None
+        self._reads.succeeded()
+        return value
+
+    async def set(self, key: str, value: str, ttl_s: int) -> None:
+        if self._writes.allows():
+            try:
+                await self._primary.set(key, value, ttl_s)
+            except REDIS_FAILURES as exc:
+                self._writes.failed(exc)
+            else:
+                self._writes.succeeded()
+                await self._overlay.delete(key)
+                return
+        await self._overlay.set(key, value, ttl_s)
+
+    async def delete(self, key: str) -> None:
+        if self._writes.allows():
+            try:
+                await self._primary.delete(key)
+            except REDIS_FAILURES as exc:
+                self._writes.failed(exc)
+            else:
+                self._writes.succeeded()
+                await self._overlay.delete(key)
+                return
+        # Redis still holds the old value, so remember that it's gone.
+        await self._overlay.set(key, self._DELETED, self._DELETED_TTL_S)
+
+    async def close(self) -> None:
+        await self._overlay.close()
+        await self._primary.close()
+
+
 def build_cache(redis_url: str) -> CacheBackend:
-    return RedisCache(redis_url) if redis_url else MemoryCache()
+    return ResilientCache(RedisCache(redis_url)) if redis_url else MemoryCache()
 
 
 class Fetched[T](BaseModel):
@@ -145,7 +213,16 @@ class cached:
                 data = await func(self, *args, **kwargs)
             except NoDataError:
                 raise
-            except ProviderError as exc:
+            except Exception as exc:
+                error = exc
+                if not isinstance(exc, ProviderError):
+                    # We couldn't parse or handle the answer (e.g. a payload that fails validation). Treat it
+                    # as a provider error so callers degrade gracefully instead of returning a bare 500.
+                    logger.exception(
+                        "Unexpected failure in %s.%s; treating as a provider error", self.name, func.__name__
+                    )
+                    detail = f"{func.__name__} raised {type(exc).__module__}.{type(exc).__name__}"
+                    error = ProviderError(self.name, detail)
                 stale_raw = await self.cache.get(f"{key}:stale")
                 if stale_raw is not None:
                     try:
@@ -154,19 +231,12 @@ class cached:
                         logger.exception("Unreadable stale cache entry for %s.%s", self.name, func.__name__)
                     else:
                         logger.warning(
-                            "Serving stale %s.%s after provider error: %s", self.name, func.__name__, exc
+                            "Serving stale %s.%s after provider error: %s", self.name, func.__name__, error
                         )
                         return decoded
-                raise
-            except Exception as exc:
-                # The provider answered but we couldn't parse or handle it (e.g. an unexpected payload shape
-                # that fails model validation). Surface it as a provider error so callers degrade gracefully
-                # — handled HTTP status, stale fallback where available — instead of returning a bare 500.
-                logger.exception(
-                    "Unexpected failure in %s.%s; treating as a provider error", self.name, func.__name__
-                )
-                detail = f"{func.__name__} raised {type(exc).__module__}.{type(exc).__name__}"
-                raise ProviderError(self.name, detail) from exc
+                if error is exc:
+                    raise
+                raise error from exc
 
             as_of = datetime.now(UTC)
             try:

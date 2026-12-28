@@ -20,6 +20,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from app.core.errors import RateLimitExceeded
+from app.core.redis_guard import CLIENT_OPTIONS, REDIS_FAILURES, CircuitBreaker
 
 
 class Priority(StrEnum):
@@ -145,8 +146,9 @@ class MemoryRateLimiter:
         )
 
 
-# KEYS[1]=window zset, KEYS[2]=daily counter. ARGV: window_ms, allowed, daily_limit (0 = none), member.
-# Returns 0 when a slot was taken, -1 when the daily budget is spent, otherwise milliseconds to wait.
+# KEYS[1]=window zset, KEYS[2]=daily counter. ARGV: window_ms, allowed, daily_limit (0 = none), slots wanted,
+# member prefix. Returns {slots taken, 0}, {0, ms to wait}, or {-1, 0} when the daily budget is spent.
+# Upstash bills the script plus every redis.call in it, so taking several slots at once is much cheaper.
 _ACQUIRE_LUA = """
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
@@ -155,22 +157,33 @@ local allowed = tonumber(ARGV[2])
 local daily_limit = tonumber(ARGV[3])
 if daily_limit > 0 then
   local used = tonumber(redis.call('GET', KEYS[2]) or '0')
-  if used >= daily_limit then return -1 end
+  if used >= daily_limit then return {-1, 0} end
 end
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
 local count = redis.call('ZCARD', KEYS[1])
 if count < allowed then
-  redis.call('ZADD', KEYS[1], now, ARGV[4])
+  local take = math.min(tonumber(ARGV[4]), allowed - count)
+  local entries = {}
+  for i = 1, take do
+    entries[#entries + 1] = now
+    entries[#entries + 1] = ARGV[5] .. '-' .. i
+  end
+  redis.call('ZADD', KEYS[1], unpack(entries))
   redis.call('PEXPIRE', KEYS[1], window)
   if daily_limit > 0 then
-    redis.call('INCR', KEYS[2])
+    redis.call('INCRBY', KEYS[2], take)
     redis.call('EXPIRE', KEYS[2], 172800)
   end
-  return 0
+  return {take, 0}
 end
 local oldest = redis.call('ZRANGE', KEYS[1], count - allowed, count - allowed, 'WITHSCORES')
-return math.max(1, tonumber(oldest[2]) + window - now)
+return {0, math.max(1, tonumber(oldest[2]) + window - now)}
 """
+
+# Background jobs call in bulk, so they reserve slots in batches. A reserved slot is only good for a few
+# seconds: used much later, it would have left the window in Redis before the vendor's window.
+BACKGROUND_BATCH = 10
+BATCH_VALID_S = 5.0
 
 
 class RedisRateLimiter:
@@ -181,9 +194,11 @@ class RedisRateLimiter:
 
         self.name = config.name
         self._config = config
-        self._redis: Redis = Redis.from_url(url, decode_responses=True)
+        self._redis: Redis = Redis.from_url(url, **CLIENT_OPTIONS)
         self._script = self._redis.register_script(_ACQUIRE_LUA)
         self._seq = 0
+        self._reserved = 0
+        self._reserved_until = 0.0
 
     def _keys(self) -> list[str]:
         today = datetime.now(UTC).date().isoformat()
@@ -195,16 +210,24 @@ class RedisRateLimiter:
         allowed = cfg.allowed_for(priority)
         max_wait = cfg.max_wait_for(priority)
         deadline = time.monotonic() + max_wait
+        # Interactive calls are few, and a daily budget is too scarce to reserve slots that may go unused.
+        batch = BACKGROUND_BATCH if priority is Priority.BACKGROUND and not cfg.daily_limit else 1
         while True:
+            if batch > 1 and self._reserved > 0 and time.monotonic() < self._reserved_until:
+                self._reserved -= 1
+                return
             self._seq += 1
             member = f"{time.time_ns()}-{id(self)}-{self._seq}"
-            args: list[str | int] = [int(cfg.window_s * 1000), allowed, cfg.daily_limit or 0, member]
-            result = int(await self._script(keys=self._keys(), args=args))
-            if result == 0:
+            args: list[str | int] = [int(cfg.window_s * 1000), allowed, cfg.daily_limit or 0, batch, member]
+            taken, wait_ms = await self._script(keys=self._keys(), args=args)
+            if taken > 0:
+                if batch > 1:
+                    self._reserved = taken - 1
+                    self._reserved_until = time.monotonic() + BATCH_VALID_S
                 return
-            if result == -1:
+            if taken == -1:
                 raise RateLimitExceeded(cfg.name, f"daily budget of {cfg.daily_limit} calls used")
-            wait = result / 1000
+            wait = wait_ms / 1000
             if time.monotonic() + wait > deadline:
                 raise RateLimitExceeded(cfg.name, f"limiter queue wait would exceed {max_wait:.0f}s")
             await asyncio.sleep(wait)
@@ -227,5 +250,48 @@ class RedisRateLimiter:
         await self._redis.aclose()
 
 
+class ResilientRateLimiter:
+    """The shared Redis limiter, falling back to an in-process one while Redis is failing.
+
+    The fallback still enforces the full per-minute budget, but per process: production runs one worker. Its
+    daily count starts at zero, so the vendor's own 429 is the backstop for the daily budget.
+    """
+
+    def __init__(self, primary: RateLimiter, fallback: RateLimiter, breaker: CircuitBreaker) -> None:
+        self.name = primary.name
+        self._primary = primary
+        self._fallback = fallback
+        self._breaker = breaker
+
+    async def acquire(self) -> None:
+        if self._breaker.allows():
+            try:
+                await self._primary.acquire()
+            except REDIS_FAILURES as exc:
+                self._breaker.failed(exc)
+            else:
+                self._breaker.succeeded()
+                return
+        await self._fallback.acquire()
+
+    async def usage(self) -> LimiterUsage:
+        if self._breaker.allows():
+            try:
+                return await self._primary.usage()
+            except REDIS_FAILURES as exc:
+                self._breaker.failed(exc)
+        return await self._fallback.usage()
+
+    async def close(self) -> None:
+        close = getattr(self._primary, "close", None)
+        if close is not None:
+            await close()
+
+
 def build_limiter(config: LimiterConfig, redis_url: str) -> RateLimiter:
-    return RedisRateLimiter(config, redis_url) if redis_url else MemoryRateLimiter(config)
+    local = MemoryRateLimiter(config)
+    if not redis_url:
+        return local
+    return ResilientRateLimiter(
+        RedisRateLimiter(config, redis_url), local, CircuitBreaker(f"{config.name} limiter")
+    )

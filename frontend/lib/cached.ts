@@ -89,7 +89,9 @@ export async function cachedMacro(): Promise<Cached<MacroDashboard>> {
   "use cache";
   try {
     const value = await api.macro();
-    cacheLife("hours");
+    // The endpoint answers 200 even when series failed to load; don't keep those gaps for hours.
+    if (value.cards.some((c) => c.error || c.stale)) cacheLife("seconds");
+    else cacheLife("hours");
     return { ok: true, value };
   } catch (error) {
     cacheLife("seconds");

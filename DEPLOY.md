@@ -238,12 +238,15 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
 - **Neon free:** 0.5 GB storage and a monthly compute allowance; it suspends after 5 idle minutes. The first
   query after that takes a moment longer. The connection pool pings before use, so stale connections are
   replaced.
-- **Upstash free:** a monthly command quota (500K at the time of writing; check their pricing page). Each
-  uncached provider call costs about 4 Redis commands, and a cache hit costs 1.
+- **Upstash free:** a monthly command quota (500K at the time of writing; check their pricing page). A
+  cache hit costs 1 command. An uncached provider call costs 9: 3 for the cache and 6 for the limiter, because
+  Upstash bills a Lua script plus every command inside it. Background jobs reserve limiter slots 10 at a time,
+  which brings that to about 4.
   - **Overview snapshot:** about 55 quotes per refresh. At the 10-minute open / 60-minute closed cadence set
-    in render.yaml, plus the hourly forex board, that's roughly 300–350K commands a month if the server never
-    slept. It sleeps much of the
-    time, but heavy traffic adds up.
+    in render.yaml, plus the hourly forex board, that's an estimated 200K commands a month, plus visitor
+    traffic.
+  - **When the quota runs out:** the API falls back to an in-process cache and limiter and retries Redis every
+    minute, so pages keep working. Until Redis recovers, a restart loses cached data and the Twelve Data count.
   - **Watching usage:** check Upstash's dashboard in the first week. If usage climbs, raise
     `OVERVIEW_REFRESH_OPEN_S`.
 - **GitHub Actions:** free and unlimited for public repos. Private repos get 2,000 minutes a month, and each

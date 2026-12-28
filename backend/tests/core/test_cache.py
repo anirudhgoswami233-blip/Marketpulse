@@ -111,7 +111,7 @@ async def test_unreadable_cache_entry_is_dropped_and_refetched(clock: FakeClock)
     provider = DummyProvider(cache)
     first = await provider.get_price("AAPL")
     # Poison the fresh cache entry so it can't be decoded; the next read must re-fetch, not 500.
-    key = next(k for k in cache._data if not k.endswith(":stale"))  # type: ignore[attr-defined]
+    key = next(k for k in cache._data if not k.endswith(":stale"))
     await cache.set(key, "not valid json", ttl_s=60)
 
     second = await provider.get_price("AAPL")
@@ -130,3 +130,11 @@ async def test_cache_write_failure_does_not_fail_the_request(clock: FakeClock) -
     result = await provider.get_price("AAPL")
     assert result.data == Price(symbol="AAPL", value=Decimal("101.25"))
     assert not result.stale
+
+
+async def test_serves_stale_copy_after_unexpected_error(clock: FakeClock) -> None:
+    provider = DummyProvider(MemoryCache(clock=clock))
+    await provider.get_price("AAPL")
+    clock.now += 61
+    provider.fail_with = ValueError("unexpected payload shape")
+    assert (await provider.get_price("AAPL")).stale is True
