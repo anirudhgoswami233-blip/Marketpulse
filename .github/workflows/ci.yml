@@ -1,0 +1,68 @@
+# Lint, type-check, test and build on every pull request and on pushes to main. It needs no secrets: tests mock
+# every data provider, and the frontend build makes no API calls.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: marketpulse
+          POSTGRES_PASSWORD: marketpulse # throwaway database, exists only for this run
+          POSTGRES_DB: marketpulse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marketpulse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff format --check .
+      - run: ruff check .
+      - run: mypy app scripts tests
+      - run: pytest -q
+      # Tests use SQLite but production uses Postgres, so apply every migration to a real Postgres too.
+      - name: alembic upgrade head (Postgres)
+        env:
+          DATABASE_URL: postgresql+asyncpg://marketpulse:marketpulse@127.0.0.1:5432/marketpulse
+        run: alembic upgrade head
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Numbers are formatted in the machine's locale, and the tests expect US formatting.
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
