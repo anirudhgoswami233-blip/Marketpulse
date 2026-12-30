@@ -332,7 +332,7 @@ describe("PortfolioView", () => {
     expect(screen.getAllByText("Cash").length).toBeGreaterThanOrEqual(2);
     // Equity history card is present; with no snapshots yet it shows the "filling in" note.
     expect(screen.getByText("Equity history")).toBeTruthy();
-    expect(screen.getByText(/equity curve is still filling in/i)).toBeTruthy();
+    expect(await screen.findByText(/equity curve is still filling in/i)).toBeTruthy();
   });
 
   it("toggles the allocation breakdown and shows holding concentration", async () => {
