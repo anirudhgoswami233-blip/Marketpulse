@@ -66,10 +66,33 @@ holdings, and settings for brief time, timezone and email delivery.
 Every signal is stored with the price at the time, so you can see how past labels performed — average return
 and hit-rate at 1, 5 and 20 days — alongside the recent signals and their reasons.
 
+### Backtest — `/backtest`
+The saved result of testing the signal rules on 2014–2025 prices, and what the test can't tell you. See
+[Backtest](#backtest).
+
 **Also in the app:** an earnings & IPO calendar, named watchlists with live prices, symbol search, price
 alerts, and a light/dark theme that follows your OS then remembers your choice. Every data view has a loading
 skeleton, an empty state, an error state with retry, and a "data as of HH:MM" label when it's serving cached
 data.
+
+---
+
+## Backtest
+
+**The signal rules failed our test.** On 2014–2025 prices, they did worse than simply holding the same stocks.
+
+| After costs, 2014–2025 | Total return | Return a year | Worst drop |
+|---|---|---|---|
+| Signal rules | 164.4% | 8.46% | -14.1% |
+| Same 30 stocks, same share in cash (decides) | 360.2% | 13.60% | -17.3% |
+| Same 30 stocks, fully invested | 1,233.9% | 24.17% | -29.1% |
+| S&P 500 (SPY) | 355.4% | 13.50% | -33.7% |
+
+The rules trailed the deciding comparison by 0.019% a day on average (95% range: 0.007% to 0.031% behind). All 30
+stocks are successful companies today, so the returns from holding them look better than they really would have been.
+
+The pass rule was written before any prices were downloaded. The method, data corrections and limits are in
+[docs/backtesting.md](docs/backtesting.md).
 
 ---
 
@@ -205,12 +228,14 @@ backend/app/
   providers/  base.py (interface), finnhub.py, fred.py, fallback/twelvedata.py, registry.py
   services/   business logic (markets, quotes, forex, history, macro, calendar, portfolio, brief, …)
   signals/    pure indicator math, scoring engine, news sentiment, performance
+  backtest/   historical test of the signal rules (run by hand from scripts/, never by the app)
   jobs/       APScheduler jobs + scheduler/runner (market snapshot, forex, daily brief, signal outcomes)
   ws/         shared Finnhub WebSocket + reference-counted SSE fan-out
   models/ schemas/   SQLAlchemy models · Pydantic request/response schemas
 frontend/
   app/        routes · components/ (by feature + ui/) · lib/ (api client, cached.ts, hooks, formatters) · types/
-docs/         screenshots/ · finnhub-endpoints.md (free-tier check) · progress.md (phase notes and decisions)
+docs/         screenshots/ · backtesting.md (method and result) · finnhub-endpoints.md (free-tier check) ·
+              progress.md (phase notes and decisions)
 ```
 
 ## Configuration
@@ -227,3 +252,7 @@ rendering and the production proxy (see `frontend/.env.example`).
   for the backend; server-side fetches already default to 127.0.0.1 for this reason.
 - **"n/a" prices on a page.** The provider is rate-limited or doesn't cover that market on its free tier; the
   page says which.
+
+## License
+
+[MIT](LICENSE) © 2026 Anirudh Goswami
