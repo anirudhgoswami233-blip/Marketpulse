@@ -19,6 +19,11 @@ Fixed details, so they can't be chosen later:
 - Circular blocks of 20 trading days, 10,000 resamples, seed 20261231.
 - The range runs from the 2.5th to the 97.5th percentile of the resampled averages. A lower end of exactly zero fails.
 
+**Which period decides.** 2014-2025 decides the result. The 2026 holdout is reported once under the same rule, and it
+can't turn a fail into a pass.
+
+**If it fails,** we publish it as a fail. Any rule change becomes engine v2 and is recorded as a new test.
+
 Daily rebalancing and zero cost are side checks. They are reported next to the main result and can't replace it,
 even if they look better.
 
