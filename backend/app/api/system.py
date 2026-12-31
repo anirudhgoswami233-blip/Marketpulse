@@ -1,14 +1,25 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from app.container import Container
-from app.schemas.system import LimiterStatus, ProviderStatus, SystemStatus
+from app.schemas.system import LimiterStatus, ProviderStatus, Readiness, SystemStatus
 
 router = APIRouter(tags=["system"])
 
 
 @router.get("/health")
 async def health() -> dict[str, str]:
+    """Is the process up? Render restarts the server when this fails, so it checks nothing else."""
     return {"status": "ok"}
+
+
+@router.get("/health/ready", response_model=Readiness, responses={503: {"model": Readiness}})
+async def ready(request: Request, response: Response) -> Readiness:
+    container: Container = request.app.state.container
+    result = await container.readiness.check()
+    if result.status == "unavailable":
+        response.status_code = 503
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @router.get("/api/v1/system/status", response_model=SystemStatus)

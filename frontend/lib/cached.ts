@@ -44,18 +44,18 @@ import type {
 const FIVE_MIN = { stale: 300, revalidate: 300, expire: 3600 } as const;
 
 /** A serializable success-or-error result. Error details survive the `use cache` boundary; a throw wouldn't. */
-export type Cached<T> = { ok: true; value: T } | { ok: false; error: { message: string; status: number; code: string } };
+export type Cached<T> = { ok: true; value: T } | { ok: false; error: { message: string; status: number; code: string; requestId?: string } };
 
 function failed(error: unknown): Cached<never> {
   const e = toApiError(error);
-  return { ok: false, error: { message: e.message, status: e.status, code: String(e.code) } };
+  return { ok: false, error: { message: e.message, status: e.status, code: String(e.code), requestId: e.requestId } };
 }
 
 /** Rebuild the `{ data, error }` shape callers use, reconstructing the ApiError outside the cache boundary. */
 export function toSettled<T>(r: Cached<T>): { data: T; error: null } | { data: null; error: ApiError } {
   return r.ok
     ? { data: r.value, error: null }
-    : { data: null, error: new ApiError(r.error.message, r.error.status, r.error.code) };
+    : { data: null, error: new ApiError(r.error.message, r.error.status, r.error.code, r.error.requestId) };
 }
 
 /** Markets overview snapshot (regional ETF proxies, movers, sectors). Live prices overlay via SSE, uncached. */

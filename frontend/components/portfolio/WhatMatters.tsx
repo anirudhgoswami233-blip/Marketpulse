@@ -23,7 +23,7 @@ export function WhatMatters() {
 
   if (state.kind === "loading") return <SkeletonBlock lines={4} label="Loading news digest" />;
   if (state.kind === "error") {
-    return <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={reload} />;
+    return <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={reload} />;
   }
 
   const digest = state.data;

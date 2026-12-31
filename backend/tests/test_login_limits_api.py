@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from itertools import count
@@ -255,7 +256,10 @@ async def test_known_device_cookie_attributes(site: Site) -> None:
 
 async def test_unknown_emails_get_the_same_answers_and_limits(site: Site, fresh_ip: Iterator[str]) -> None:
     def visible(response: httpx.Response) -> tuple[int, str, list[tuple[str, str]]]:
-        return response.status_code, response.text, sorted(response.headers.items())
+        # Random for every request, so it's the one thing that may differ.
+        assert re.fullmatch(r"[0-9a-f]{16}", response.headers["x-request-id"])
+        headers = sorted((k, v) for k, v in response.headers.items() if k != "x-request-id")
+        return response.status_code, response.text, headers
 
     same_ip = [[visible(await site.login(email, ip=ip)) for _ in range(7)]
                for email, ip in ((ALICE, "203.0.113.1"), (NOBODY, "203.0.113.2"))]  # fmt: skip

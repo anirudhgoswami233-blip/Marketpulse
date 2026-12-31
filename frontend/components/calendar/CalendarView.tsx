@@ -135,7 +135,7 @@ function Earnings({ week }: { week: string }) {
   );
 
   if (state.kind === "loading") return <SkeletonBlock lines={10} label="Loading earnings" />;
-  if (state.kind === "error") return <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={reload} />;
+  if (state.kind === "error") return <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={reload} />;
   const data = state.data;
   const needle = filter.trim().toLowerCase();
   const events = needle
@@ -225,7 +225,7 @@ function EarningsTable({ rows }: { rows: EarningsRow[] }) {
 function Ipos({ week }: { week: string }) {
   const { state, reload } = useAuthedQuery<IpoWeek>(`/api/v1/calendar/ipos?week=${week}`);
   if (state.kind === "loading") return <SkeletonBlock lines={6} label="Loading IPOs" />;
-  if (state.kind === "error") return <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={reload} />;
+  if (state.kind === "error") return <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={reload} />;
   const data = state.data;
   return (
     <Card flush title={<WeekHeading start={data.week_start} end={data.week_end} />} action={<StaleBadge asOf={data.as_of} stale={data.stale} />}>

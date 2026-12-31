@@ -54,7 +54,7 @@ export function AlertsView() {
       setThreshold("");
       reload();
     } catch (err) {
-      setError(toApiError(err).message);
+      setError(toApiError(err).text);
     } finally {
       setBusy(false);
     }
@@ -66,7 +66,7 @@ export function AlertsView() {
       await authRequest(`/api/v1/alerts/${id}`, { method: "DELETE" });
       reload();
     } catch (err) {
-      setError(toApiError(err).message);
+      setError(toApiError(err).text);
     }
   };
 
@@ -80,7 +80,7 @@ export function AlertsView() {
         }),
       );
     } catch (err) {
-      setError(toApiError(err).message);
+      setError(toApiError(err).text);
     }
   };
 
@@ -174,7 +174,7 @@ export function AlertsView() {
             </div>
           ) : state.kind === "error" ? (
             <div className="p-3">
-              <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={reload} />
+              <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={reload} />
             </div>
           ) : state.data.length === 0 ? (
             <EmptyState title="No alerts yet">Add one on the left to get notified.</EmptyState>
@@ -221,6 +221,7 @@ export function AlertsView() {
             <ErrorState
               message={events.state.error.message}
               retryable={events.state.error.retryable}
+              reference={events.state.error.reference}
               onRetry={events.reload}
             />
           </div>

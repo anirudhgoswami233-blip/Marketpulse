@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -13,6 +15,12 @@ class LimiterStatus(BaseModel):
     window_s: float
     used_today: int | None
     daily_limit: int | None
+
+
+class Readiness(BaseModel):
+    status: Literal["ok", "degraded", "unavailable"]
+    database: Literal["ok", "failed"]
+    redis: Literal["ok", "failed", "not_configured"]
 
 
 class SystemStatus(BaseModel):

@@ -56,6 +56,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** Backend error code (e.g. "unavailable", "insufficient_cash"), or "network" / "unknown". */
     readonly code: ApiErrorCode | (string & {}),
+    /** The backend's ID for this request (X-Request-ID), which its logs and error reports also carry. */
+    readonly requestId?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -65,6 +67,17 @@ export class ApiError extends Error {
   get retryable(): boolean {
     if (this.code === "unavailable") return false;
     return this.status === 0 || this.status === 429 || this.status >= 500;
+  }
+
+  /** The request ID, when something actually broke. A wrong password or a plan limit isn't worth reporting. */
+  get reference(): string | undefined {
+    const broken = this.status >= 500 || this.code === "unknown" || this.code === "malformed_response";
+    return broken && this.code !== "unavailable" ? this.requestId : undefined;
+  }
+
+  /** The message for places that show plain text, with the reference if there is one. */
+  get text(): string {
+    return this.reference ? `${this.message} (Reference: ${this.reference})` : this.message;
   }
 }
 
@@ -96,6 +109,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       "network",
     );
   }
+  const requestId = response.headers.get("X-Request-ID") ?? undefined;
   if (!response.ok) {
     let message = FALLBACK_MESSAGE;
     let code = "unknown";
@@ -112,7 +126,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     } catch {
       // Non-JSON error body: keep the generic message.
     }
-    throw new ApiError(message, response.status, code);
+    throw new ApiError(message, response.status, code, requestId);
   }
   // 202/204 responses (e.g. "generation started", "deleted") may have no body at all.
   const text = await response.text();
@@ -120,7 +134,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new ApiError("The server sent an unexpected response.", response.status, "malformed_response");
+    throw new ApiError("The server sent an unexpected response.", response.status, "malformed_response", requestId);
   }
 }
 

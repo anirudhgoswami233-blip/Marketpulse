@@ -159,6 +159,7 @@ async function Overview() {
               : result.error.message
           }
           retryable={result.error.retryable}
+          reference={result.error.reference}
         />
       </Card>
     );

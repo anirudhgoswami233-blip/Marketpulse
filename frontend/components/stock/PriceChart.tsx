@@ -152,6 +152,7 @@ export function PriceChart({
               : state.error.message
           }
           retryable={state.error.retryable}
+          reference={state.error.reference}
           onRetry={() => setRetryToken((n) => n + 1)}
         />
       )}

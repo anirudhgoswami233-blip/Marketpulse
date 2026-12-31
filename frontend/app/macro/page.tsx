@@ -28,7 +28,7 @@ async function Dashboard() {
   await connection();
   const result = toSettled(await cachedMacro());
   if (result.error) {
-    return <ErrorState message={result.error.message} retryable={result.error.retryable} />;
+    return <ErrorState message={result.error.message} retryable={result.error.retryable} reference={result.error.reference} />;
   }
   const data = result.data;
   if (!data.configured) {

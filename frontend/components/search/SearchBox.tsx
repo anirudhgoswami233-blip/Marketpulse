@@ -72,7 +72,7 @@ export function SearchBox({
         setActive(-1);
       } catch (error) {
         if (controller.signal.aborted) return;
-        setResult({ key: requestKey, value: { kind: "error", message: toApiError(error).message } });
+        setResult({ key: requestKey, value: { kind: "error", message: toApiError(error).text } });
       }
     }, DEBOUNCE_MS);
     return () => {

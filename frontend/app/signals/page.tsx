@@ -53,7 +53,7 @@ async function Performance() {
   if (result.error) {
     return (
       <div className="p-3">
-        <ErrorState message={result.error.message} retryable={result.error.retryable} />
+        <ErrorState message={result.error.message} retryable={result.error.retryable} reference={result.error.reference} />
       </div>
     );
   }
@@ -131,7 +131,7 @@ async function RecentSignals({ searchParams }: { searchParams: PageProps<"/signa
   // cache key, not read inside the cached scope.
   const result = toSettled(await cachedSignalHistory(label));
   if (result.error) {
-    return <ErrorState message={result.error.message} retryable={result.error.retryable} />;
+    return <ErrorState message={result.error.message} retryable={result.error.retryable} reference={result.error.reference} />;
   }
   const signals = result.data;
   return (

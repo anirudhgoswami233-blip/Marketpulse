@@ -6,6 +6,8 @@ const backendUrl = process.env.API_BASE_URL?.replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // An unset variable is otherwise looked up in the browser; as "" the build can drop everything that depends on it.
+  env: { NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN ?? "" },
   experimental: {
     // Opt into security-only agent upgrades (set by `next upgrade --agent=security`).
     agentUpgrade: "security",

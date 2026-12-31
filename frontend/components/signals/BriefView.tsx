@@ -41,14 +41,14 @@ export function BriefView({ date }: { date: string | null }) {
       await authRequest<void>("/api/v1/brief/generate", { method: "POST" });
       reloadStatus();
     } catch (error) {
-      setStartError(toApiError(error).message);
+      setStartError(toApiError(error).text);
     }
   };
 
   if (status.state.kind === "loading") return <SkeletonBlock lines={10} label="Loading your brief" />;
   if (status.state.kind === "error") {
     const e = status.state.error;
-    return <ErrorState message={e.message} retryable={e.retryable} onRetry={status.reload} />;
+    return <ErrorState message={e.message} retryable={e.retryable} reference={e.reference} onRetry={status.reload} />;
   }
   const { data } = status.state;
   const showing = date ? (older.state.kind === "ready" ? older.state.data : null) : data.brief;
@@ -88,7 +88,7 @@ export function BriefView({ date }: { date: string | null }) {
         )}
         {date && older.state.kind === "loading" && <SkeletonBlock lines={8} label="Loading brief" />}
         {date && older.state.kind === "error" && (
-          <ErrorState message={older.state.error.message} retryable={older.state.error.retryable} onRetry={older.reload} />
+          <ErrorState message={older.state.error.message} retryable={older.state.error.retryable} reference={older.state.error.reference} onRetry={older.reload} />
         )}
         {showing ? (
           <BriefContent brief={showing} />
@@ -240,7 +240,7 @@ function BriefSettings({ emailAvailable, onSaved }: { emailAvailable: boolean; o
       setMessage({ tone: "ok", text: "Saved." });
       onSaved();
     } catch (error) {
-      setMessage({ tone: "error", text: toApiError(error).message });
+      setMessage({ tone: "error", text: toApiError(error).text });
     } finally {
       setSaving(false);
     }

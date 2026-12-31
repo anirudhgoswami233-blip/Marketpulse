@@ -42,7 +42,7 @@ export function ForexView({ initialBoard }: { initialBoard?: ForexBoard }) {
 
   if (state.kind === "loading") return <ForexSkeleton />;
   if (state.kind === "error") {
-    return <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={reload} />;
+    return <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={reload} />;
   }
   const board = state.data;
   const groups = [...new Set(board.rows.map((r) => r.group))];

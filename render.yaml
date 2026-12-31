@@ -37,6 +37,9 @@ services:
       # The same value as in Vercel (DEPLOY.md, step 4).
       - key: PROXY_SHARED_SECRET
         sync: false
+      # Optional error reports (DEPLOY.md, "Error reports"). Leave empty to keep Sentry off.
+      - key: SENTRY_DSN
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL

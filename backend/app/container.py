@@ -26,6 +26,7 @@ from app.providers import finnhub, fred
 from app.providers.base import MacroDataProvider, MarketDataProvider
 from app.providers.fallback import twelvedata
 from app.providers.registry import ProviderRegistry, UnconfiguredMacroProvider, UnconfiguredProvider
+from app.services.readiness import ReadinessChecker
 from app.services.reference_data import holiday_calendars
 from app.ws.finnhub_stream import FinnhubStream
 from app.ws.hub import PriceHub
@@ -55,6 +56,7 @@ class Container:
     session_factory: async_sessionmaker[AsyncSession]
     hub: PriceHub
     signer: TokenSigner
+    readiness: ReadinessChecker
     # None when FINNHUB_API_KEY is missing or streaming is disabled: pages then show REST quotes only.
     stream: FinnhubStream | None
     # None when LLM_API_KEY is missing: briefs use templates and news uses the keyword classifier.
@@ -91,6 +93,7 @@ class Container:
             if close is not None:
                 await close()
         await self.attempts.close()
+        await self.readiness.close()
         await self.cache.close()
         await self.engine.dispose()
 
@@ -214,6 +217,7 @@ def build_container(settings: Settings) -> Container:
         session_factory=create_session_factory(engine),
         hub=hub,
         signer=build_signer(settings),
+        readiness=ReadinessChecker(engine, settings.redis_url),
         stream=stream,
         llm=llm_client,
         _clients=clients,
