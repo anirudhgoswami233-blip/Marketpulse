@@ -1,5 +1,6 @@
 """The fixed price files, their checksums, the 2026 split, and the quality checks. Made-up prices only."""
 
+import hashlib
 import json
 from datetime import date
 from decimal import Decimal
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from app.backtest.data import (
+    DATA_DIR,
     Adjust,
     Period,
     PriceFileError,
@@ -122,3 +124,16 @@ def test_nyse_calendar_matches_published_session_counts() -> None:
     counts = {y: len(nyse_sessions(date(y, 1, 1), date(y, 12, 31))) for y in (2013, 2018, 2021, 2022, 2025)}
     assert counts == {2013: 252, 2018: 251, 2021: 252, 2022: 251, 2025: 250}
     assert d("2021-12-31") in nyse_sessions(d("2021-12-31"), d("2022-01-03"))
+
+
+@pytest.mark.parametrize(
+    ("name", "frozen"),
+    [
+        ("checksums.json", "0ff94bfe755c788ddc65097ad6788632c05720169c683de4c6cec8156240c4f3"),
+        ("corrections.json", "0dd4d3b622675c489fa005646541ba28b70b87fb5eedf34b9e1ee331836e4c1d"),
+    ],
+)
+def test_the_data_is_frozen(name: str, frozen: str) -> None:
+    """Frozen on 31 December 2026, before any return was calculated. A change means a new test, not an edit."""
+    content = json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+    assert hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest() == frozen

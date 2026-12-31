@@ -94,6 +94,17 @@ corrected dividend rescales the earlier dividend-adjusted prices; signals don't 
 | WMT | 2020-08-13 | Dividend counted as $0.06, not $0.18 (split-adjusted), leaving out about 0.3% once |
 | MRK | 2020-06-12, 2020-09-14, 2020-12-14, 2021-03-12 | Dividends about 5% too small: the Organon spin-off factor was applied twice |
 
+**Dividend check.** Each payer's yearly total for 2014-2025 (24 stocks and SPY, 270 symbol-years) was compared with a
+second source: companiesmarketcap.com for the stocks, dividendhistory.org for SPY and for small amounts that need more
+decimals. After the corrections, no error was found in our data. Differences above 1% come from the second source:
+
+- AVGO 2018: companiesmarketcap.com shows $1.14, ours is $0.79. dividendhistory.org agrees with ours, and Broadcom's
+  SEC filings show the $1.75 declared before the 10-for-1 split ($0.175), not $0.35.
+- AVGO 2014 and 2015: rounding to a cent. dividendhistory.org matches ours exactly.
+
+**Frozen on 31 December 2026,** before any return was calculated. No data or rule changes for this test after this. A
+test fails if the checksums or the corrections change.
+
 **Known and not corrected** (2013 warm-up only):
 
 | Symbol | Date | Problem |
@@ -102,6 +113,18 @@ corrected dividend rescales the earlier dividend-adjusted prices; signals don't 
 | AAPL, AVGO, COST, JPM, MSFT, NVDA, ORCL | early 2013 | Fewer than four dividends in the year. AAPL's May payment is missing; the others were not checked one by one |
 
 The 2013 problems can't affect results: returns start in 2014, and signals don't use dividend-adjusted prices.
+
+## How results are measured
+
+Written before any return was calculated.
+
+- The first decision is at the close of the last session of the first week of 2014; the last value is 31 December 2025.
+- Annual return compounds over 252 sessions a year. Volatility is the sample deviation of daily returns x sqrt(252).
+- Sharpe is the mean daily return over its deviation x sqrt(252). The risk-free rate is 0%, matching what cash earns.
+- Worst drop is the largest fall from a previous high, on closing values.
+- Turnover is half of all buys and sells, divided by the average portfolio value, per year.
+- 2014-2020 and 2021-2025 are the same run cut in two, not new runs. Their ranges are shown for information; only the
+  whole period gives a verdict.
 
 ## Benchmarks
 
