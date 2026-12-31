@@ -29,7 +29,7 @@ even if they look better.
 
 ## The holdout is not fully unseen
 
-The last 12 months (31 December 2025 to 30 December 2026) are held back for one final run. **Live 2026 signal
+2026 (1 January to 30 December) is held back for one final run. **Live 2026 signal
 results were seen before this test was designed:** the Signals page showed, among others, Bullish signals averaging
 -3.30% after 20 days with a 33.2% hit rate (n = 187), and -1.15% after 5 days (n = 347). The holdout is therefore
 weaker evidence than data nobody had looked at.
