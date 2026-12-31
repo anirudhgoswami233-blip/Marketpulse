@@ -52,6 +52,7 @@ cd frontend && npm install
 cd frontend && npm run dev
 cd frontend && npm run lint && npm run typecheck && npm test
 cd frontend && npm run build   # also enforces Cache Components rules (uncached data must sit in <Suspense>)
+cd frontend && npm run check:proxy   # after a build: proves Next.js runs proxy.ts on sign-in and registration
 # services (optional in dev: leave REDIS_URL empty for the in-memory cache/limiter, SQLite is the default DB;
 # Redis is required outside dev so all processes share one rate limiter). Compose file: docker-compose.yml
 docker compose up -d postgres redis
@@ -103,7 +104,7 @@ Update this section if commands change.
 
 ## Secrets & config
 - All keys live in `.env` (gitignored). Keep `.env.example` updated with every new variable.
-- Vars: `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `FRED_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CRON_SECRET`, `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, `ENV`, optional `LLM_API_KEY` (+ `LLM_MODEL`, Anthropic; brief prose + news enrichment, keyword/template fallback), `SMTP_*` (+ `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS`, both required for email), `MIN_SIGNUP_AGE`. Frontend: `NEXT_PUBLIC_API_BASE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_STREAM_BASE_URL`.
+- Vars: `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `FRED_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CRON_SECRET`, `PROXY_SHARED_SECRET` (also on Vercel, server-only), `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, `ENV`, optional `LLM_API_KEY` (+ `LLM_MODEL`, Anthropic; brief prose + news enrichment, keyword/template fallback), `SMTP_*` (+ `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS`, both required for email), `MIN_SIGNUP_AGE`. Frontend: `NEXT_PUBLIC_API_BASE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_STREAM_BASE_URL`.
 - **Deployment** (DEPLOY.md, render.yaml): Vercel proxies `/api/v1/*` to Render (`NEXT_PUBLIC_API_BASE_URL=/`) so the refresh cookie stays first-party; SSE goes direct. Migrations run in Render's start command. Render's free tier sleeps, so `.github/workflows/scheduled-jobs.yml` calls `/api/v1/internal/jobs/run` (Bearer `CRON_SECRET`) hourly; jobs run through `jobs/runner.run_exclusive`, shared with the in-process scheduler so they never overlap.
 - **Compliance:** signup requires a date of birth and is refused under `MIN_SIGNUP_AGE` (13, COPPA) with code
   `age_restricted`; the date is checked in `auth_service.validate_age` and in the form (`lib/age.ts`) and is
@@ -115,6 +116,11 @@ Update this section if commands change.
   beside the subscribe button; a registered DMCA agent).
 - Never log, print, commit, or return an API key in a response. Never put keys in frontend code or `NEXT_PUBLIC_*` vars.
 - **Auth model:** 15-min JWT access token kept in memory only (never localStorage); rotating opaque refresh token in an httpOnly SameSite=Lax cookie scoped to `/api/v1/auth`, stored hashed. Reuse of a rotated token >30s after rotation revokes all the user's sessions. Protected routes use the `CurrentUser` dependency; every watchlist/portfolio query is scoped to the owner (other users' resources return 404).
+- **Sign-in limits** (`core/attempts.py`, `core/client_network.py`, `frontend/proxy.ts`): never use `request.client`
+  or `X-Forwarded-For` for security; use `container.client_network.resolve(request)`, which trusts an IP only with
+  `PROXY_SHARED_SECRET`. Attempts are counted atomically *before* the password check. Keep sign-in answers and limits
+  identical for unknown emails, keep emails and IPs out of cache keys and logs (`TokenSigner.pseudonym`), and never
+  let a limit switch off when Redis is down or extend its own window.
 - **Paper trading:** Decimal math in `services/portfolio_math.py` (pure). Orders use optimistic concurrency on `portfolios.version` (works on SQLite and Postgres); refuse orders on stale quotes. After `session.rollback()` re-load objects explicitly (`await session.refresh(...)`): lazy loads crash in async code.
 - **Equity history & benchmark** (`services/portfolio_history_service.py`, `jobs/portfolio_snapshots.py`): the
   `portfolio_snapshots` job (6h scheduler + hourly cron) records one equity snapshot per portfolio per

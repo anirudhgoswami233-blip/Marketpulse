@@ -24,7 +24,11 @@ class Base(DeclarativeBase):
 
 
 def create_engine(database_url: str) -> AsyncEngine:
-    engine = create_async_engine(database_url, pool_pre_ping=not database_url.startswith("sqlite"))
+    engine = create_async_engine(
+        database_url,
+        pool_pre_ping=not database_url.startswith("sqlite"),
+        hide_parameters=True,  # keeps emails and other query values out of error messages and logs
+    )
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine.sync_engine, "connect")

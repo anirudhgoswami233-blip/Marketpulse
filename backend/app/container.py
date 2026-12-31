@@ -14,7 +14,9 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core import llm
+from app.core.attempts import AttemptLimiter, build_attempt_limiter
 from app.core.cache import CacheBackend, build_cache
+from app.core.client_network import ClientNetworkResolver
 from app.core.config import Settings
 from app.core.llm import LLMClient
 from app.core.ratelimit import LimiterConfig, RateLimiter, build_limiter
@@ -45,6 +47,8 @@ class JobState:
 class Container:
     settings: Settings
     cache: CacheBackend
+    attempts: AttemptLimiter
+    client_network: ClientNetworkResolver
     limiters: dict[str, RateLimiter]
     providers: ProviderRegistry
     engine: AsyncEngine
@@ -86,6 +90,7 @@ class Container:
             close = getattr(limiter, "close", None)
             if close is not None:
                 await close()
+        await self.attempts.close()
         await self.cache.close()
         await self.engine.dispose()
 
@@ -201,6 +206,8 @@ def build_container(settings: Settings) -> Container:
     return Container(
         settings=settings,
         cache=cache,
+        attempts=build_attempt_limiter(settings.redis_url),
+        client_network=ClientNetworkResolver(settings),
         limiters=limiters,
         providers=registry,
         engine=engine,

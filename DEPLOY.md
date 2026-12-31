@@ -76,6 +76,7 @@ both. Every request crosses between them. The Key Value store must be in the **s
    | `FINNHUB_API_KEY` | Your Finnhub key |
    | `TWELVEDATA_API_KEY` | Your Twelve Data key |
    | `FRED_API_KEY` | Your FRED key |
+   | `PROXY_SHARED_SECRET` | A new random value: see [The proxy secret](#the-proxy-secret). Vercel needs the same one |
    | `CORS_ORIGINS` | `["https://placeholder.invalid"]` for now. Set the real Vercel URL in step 5 |
    | `CORS_ORIGIN_REGEX` | Leave empty for now (see step 5) |
 
@@ -119,10 +120,27 @@ Searching "apple" on the deployed site should then find AAPL.
    | `API_BASE_URL` | `https://marketpulse-api.onrender.com` | Proxy target, and the backend for server-side rendering |
    | `NEXT_PUBLIC_STREAM_BASE_URL` | `https://marketpulse-api.onrender.com` | Live-price streams connect directly |
 
-   None of these are secrets. Never add API keys to Vercel: the frontend doesn't need them.
+   | `PROXY_SHARED_SECRET` | The same value as in Render. Mark it **Sensitive** | Lets the backend trust the visitor's IP on sign-in and registration |
+
+   Only `PROXY_SHARED_SECRET` is secret. Never add API keys to Vercel: the frontend doesn't need them.
    `NEXT_PUBLIC_*` values and the proxy target are baked in at build time, so **redeploy after changing
    them**.
 4. **Deploy**, then note the production domain, e.g. `https://marketpulse.vercel.app`.
+
+### The proxy secret
+
+Sign-in and registration are limited per IP. The backend only sees Vercel, so for those two routes
+[`frontend/proxy.ts`](frontend/proxy.ts) sends the visitor's IP together with a secret that only Vercel and Render
+know. Without the right secret, the backend ignores the IP.
+
+1. Generate a value: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Don't reuse another secret.
+2. **Vercel** → project → Settings → Environment Variables: add `PROXY_SHARED_SECRET` for *Production* and
+   *Preview*, marked **Sensitive**. Redeploy, because a running deployment keeps its old values.
+3. **Render** → `marketpulse-api` → Environment: add `PROXY_SHARED_SECRET` with the same value.
+
+If the values differ, the Render log says `the proxy secret is wrong` (or `missing`, if Vercel has none) and all
+visitors share one limit until it's fixed. If Render has none, sign-in is limited per account only and registration
+isn't limited. To rotate it, change both and redeploy Vercel; visitors share one limit for the minutes in between.
 
 ## 5. Allow the Vercel domain on the backend
 
@@ -194,6 +212,7 @@ tab).
 | `REDIS_URL` | yes | you | Render Key Value Internal URL (`redis://…`). The server refuses to start without it outside dev |
 | `JWT_SECRET` | yes | render.yaml (`generateValue`) | ≥ 32 chars. Rotating it signs everyone out |
 | `CRON_SECRET` | for jobs | render.yaml (`generateValue`) | Bearer token for `/api/v1/internal/jobs*`. Empty disables those endpoints (404) |
+| `PROXY_SHARED_SECRET` | yes | you | ≥ 32 chars, the same value as on Vercel. See [The proxy secret](#the-proxy-secret) |
 | `COOKIE_SECURE` | yes | render.yaml | `true` (HTTPS only) |
 | `CORS_ORIGINS` | yes | you | JSON list of frontend origins, e.g. `["https://marketpulse.vercel.app"]` |
 | `CORS_ORIGIN_REGEX` | no | you | Extra allowed origins, e.g. Vercel previews |
@@ -217,6 +236,7 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
 | `NEXT_PUBLIC_API_BASE_URL` | yes | `/` |
 | `API_BASE_URL` | yes | Render service URL |
 | `NEXT_PUBLIC_STREAM_BASE_URL` | yes | Render service URL |
+| `PROXY_SHARED_SECRET` | yes | Secret, server-only. The same value as on Render |
 
 ### GitHub Actions secrets
 
@@ -255,14 +275,27 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
 
 ## Security notes
 
-- Secrets live only in Render's environment and GitHub's encrypted secrets. Vercel holds none.
+- Secrets live only in Render's environment and GitHub's encrypted secrets. Vercel holds one,
+  `PROXY_SHARED_SECRET`, which never reaches the browser.
 - `CRON_SECRET` is compared in constant time. If it's unset, the jobs endpoints return 404. To rotate it,
   change it in Render and in the GitHub secret together.
 - Job status only reports a failure's exception type. Details stay in the Render logs.
-- **Login lockout and client IPs:** the lockout is keyed by email and client IP, and the IP is taken from
-  `X-Forwarded-For` (`--proxy-headers`). That's needed because all proxied traffic arrives from Vercel.
-  Someone calling the Render URL directly can forge that header, so treat the lockout as a speed bump.
-  Passwords are argon2-hashed.
+- **Sign-in and registration limits** (`core/attempts.py`; an IPv6 visitor counts as their /64 network):
+
+  | Limit | Value |
+  |---|---|
+  | Failed sign-ins, per account and IP | 5 in 15 minutes |
+  | Failed sign-ins, per IP | 30 in 15 minutes |
+  | Failed sign-ins, per account from all IPs | 20 in 15 minutes |
+  | Registration attempts, per IP | 10 an hour |
+
+  - Each wait ends on time, even if attempts continue. A browser that signed in to the account in the last 30
+    days skips the all-IPs limit, so strangers can't lock its owner out there.
+  - The IP counts only if it arrives with `PROXY_SHARED_SECRET`. Direct calls to Render share one limit.
+  - Counts live in Redis under keyed hashes, never as emails or IPs. While Redis is down, each server process
+    counts for itself.
+  - Sign-in gives the same answer whether or not an account exists. Registration does say that an email is
+    already taken, which is why it's limited. Passwords are argon2-hashed.
 
 ## Updating and rolling back
 
@@ -285,6 +318,7 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
 | Live prices never update | `NEXT_PUBLIC_STREAM_BASE_URL` missing, or the origin not in `CORS_ORIGINS` |
 | Render log: `Finnhub WS … reconnecting in …s` over and over, with short or no connected time | Another process holds the key's single Finnhub WebSocket: a local dev server with streaming on, a second worker, or (briefly) the old instance during a deploy. The log line gives the HTTP status or close code; 401/403 means the key itself is rejected |
 | Pages error with `API_BASE_URL must be set` | Set `API_BASE_URL` on Vercel and redeploy |
+| Render log: `the proxy secret is missing` or `wrong`, repeatedly | `PROXY_SHARED_SECRET` differs between Vercel and Render, or Vercel wasn't redeployed. All visitors share one sign-in limit until it's fixed |
 | Workflow fails with 401 | `CRON_SECRET` differs between GitHub and Render |
 | Workflow fails with 404 | `CRON_SECRET` is empty on Render |
 | Search finds nothing | The symbol directory wasn't seeded (step 3) |
