@@ -35,7 +35,7 @@ export function PortfolioView() {
   if (portfolio.state.kind === "loading") return <SkeletonBlock lines={10} label="Loading portfolio" />;
   if (portfolio.state.kind === "error") {
     const { error } = portfolio.state;
-    return <ErrorState message={error.message} retryable={error.retryable} onRetry={portfolio.reload} />;
+    return <ErrorState message={error.message} retryable={error.retryable} reference={error.reference} onRetry={portfolio.reload} />;
   }
   const data = portfolio.state.data;
 
@@ -47,7 +47,7 @@ export function PortfolioView() {
       trades.mutate([]);
       setConfirmReset(false);
     } catch (error) {
-      setResetError(toApiError(error).message);
+      setResetError(toApiError(error).text);
     } finally {
       setResetting(false);
     }
@@ -140,6 +140,7 @@ function Holdings({ portfolio }: { portfolio: Portfolio }) {
             <ErrorState
               message={history.state.error.message}
               retryable={history.state.error.retryable}
+              reference={history.state.error.reference}
               onRetry={history.reload}
             />
           </div>
@@ -328,7 +329,7 @@ function TradeHistory({
         {state.kind === "loading" ? (
           <SkeletonBlock lines={4} label="Loading trades" />
         ) : state.kind === "error" ? (
-          <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={onRetry} />
+          <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={onRetry} />
         ) : (
           <EmptyState title="No trades yet" />
         )}

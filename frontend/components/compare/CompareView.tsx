@@ -183,7 +183,7 @@ export function CompareView() {
                           <td colSpan={4} className="text-xs text-secondary">
                             {row.result.error.code === "unavailable" || row.result.error.code === "no_data"
                               ? "No price history on our current data plan"
-                              : row.result.error.message}
+                              : row.result.error.text}
                           </td>
                         ) : bars.length === 0 ? (
                           <td colSpan={4} className="text-xs text-secondary">

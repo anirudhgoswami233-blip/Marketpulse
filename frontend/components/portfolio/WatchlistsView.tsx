@@ -38,7 +38,7 @@ export function WatchlistsView() {
 
   if (state.kind === "loading") return <SkeletonBlock lines={8} label="Loading watchlists" />;
   if (state.kind === "error") {
-    return <ErrorState message={state.error.message} retryable={state.error.retryable} onRetry={reload} />;
+    return <ErrorState message={state.error.message} retryable={state.error.retryable} reference={state.error.reference} onRetry={reload} />;
   }
 
   const lists = state.data;
@@ -51,7 +51,7 @@ export function WatchlistsView() {
     try {
       await action();
     } catch (error) {
-      setActionError(toApiError(error).message);
+      setActionError(toApiError(error).text);
     } finally {
       setBusy(false);
     }
@@ -270,7 +270,7 @@ function WatchlistTable({
   if (quotes.state.kind === "error") {
     return (
       <div className="px-3 pb-3">
-        <ErrorState message={quotes.state.error.message} retryable={quotes.state.error.retryable} onRetry={quotes.reload} />
+        <ErrorState message={quotes.state.error.message} retryable={quotes.state.error.retryable} reference={quotes.state.error.reference} onRetry={quotes.reload} />
       </div>
     );
   }

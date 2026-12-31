@@ -83,7 +83,7 @@ function AddToWatchlist({ info }: { info: SymbolInfo }) {
       mutate(lists.map((w) => (w.id === updated.id ? updated : w)));
       setMessage({ tone: "ok", text: `Added to ${watchlist.name}.` });
     } catch (error) {
-      setMessage({ tone: "error", text: toApiError(error).message });
+      setMessage({ tone: "error", text: toApiError(error).text });
     }
   };
 
@@ -163,7 +163,7 @@ function AlertPanel({ info }: { info: SymbolInfo }) {
       setMessage({ tone: "ok", text: "Alert set." });
       setThreshold("");
     } catch (err) {
-      setMessage({ tone: "error", text: toApiError(err).message });
+      setMessage({ tone: "error", text: toApiError(err).text });
     } finally {
       setBusy(false);
     }
@@ -282,7 +282,7 @@ export function TradePanel({ info, price, currency }: { info: SymbolInfo; price:
       setStep({ kind: "filled", trade });
       setQuantity("");
     } catch (err) {
-      setError(toApiError(err).message);
+      setError(toApiError(err).text);
       setStep({ kind: "edit" });
     }
   };

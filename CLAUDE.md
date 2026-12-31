@@ -13,7 +13,7 @@ Global stock market web app: live quotes, markets overview, forex, watchlists, p
 backend/
   app/
     api/            # FastAPI routers only — thin, no business logic
-    core/           # config, security, logging, rate limiter
+    core/           # config, security, logging, request IDs, Sentry, rate limiter
     providers/      # data provider layer
       base.py       # MarketDataProvider interface
       finnhub.py    # Finnhub adapter (primary)
@@ -104,7 +104,7 @@ Update this section if commands change.
 
 ## Secrets & config
 - All keys live in `.env` (gitignored). Keep `.env.example` updated with every new variable.
-- Vars: `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `FRED_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CRON_SECRET`, `PROXY_SHARED_SECRET` (also on Vercel, server-only), `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, `ENV`, optional `LLM_API_KEY` (+ `LLM_MODEL`, Anthropic; brief prose + news enrichment, keyword/template fallback), `SMTP_*` (+ `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS`, both required for email), `MIN_SIGNUP_AGE`. Frontend: `NEXT_PUBLIC_API_BASE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_STREAM_BASE_URL`.
+- Vars: `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `FRED_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CRON_SECRET`, `PROXY_SHARED_SECRET` (also on Vercel, server-only), `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, `ENV`, optional `SENTRY_DSN` (Vercel: `NEXT_PUBLIC_SENTRY_DSN`), `LLM_API_KEY` (+ `LLM_MODEL`, Anthropic; brief prose + news enrichment, keyword/template fallback), `SMTP_*` (+ `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS`, both required for email), `MIN_SIGNUP_AGE`. Frontend: `NEXT_PUBLIC_API_BASE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_STREAM_BASE_URL`.
 - **Deployment** (DEPLOY.md, render.yaml): Vercel proxies `/api/v1/*` to Render (`NEXT_PUBLIC_API_BASE_URL=/`) so the refresh cookie stays first-party; SSE goes direct. Migrations run in Render's start command. Render's free tier sleeps, so `.github/workflows/scheduled-jobs.yml` calls `/api/v1/internal/jobs/run` (Bearer `CRON_SECRET`) hourly; jobs run through `jobs/runner.run_exclusive`, shared with the in-process scheduler so they never overlap.
 - **Compliance:** signup requires a date of birth and is refused under `MIN_SIGNUP_AGE` (13, COPPA) with code
   `age_restricted`; the date is checked in `auth_service.validate_age` and in the form (`lib/age.ts`) and is
@@ -121,6 +121,14 @@ Update this section if commands change.
   `PROXY_SHARED_SECRET`. Attempts are counted atomically *before* the password check. Keep sign-in answers and limits
   identical for unknown emails, keep emails and IPs out of cache keys and logs (`TokenSigner.pseudonym`), and never
   let a limit switch off when Redis is down or extend its own window.
+- **Observability** (`core/request_context.py`, `core/logging.py`, `core/telemetry.py`, `core/redaction.py`,
+  `services/readiness.py`; frontend `lib/telemetry.ts`, `lib/report.ts`, `instrumentation*.ts`): every response has our
+  own `X-Request-ID` (a caller's is ignored), which is also in logs and Sentry and shown on error screens
+  (`ApiError.reference`). Log route patterns, never URLs. Middleware must stay plain ASGI, or SSE gets buffered.
+  Sentry is errors-only and off without a DSN; events are rebuilt from an allow-list in `sanitize_event` /
+  `sanitizeEvent`, so extend that list instead of turning on SDK defaults. In the frontend, guard Sentry imports with an
+  inline `process.env.NEXT_PUBLIC_SENTRY_DSN` check, or the code ends up in every visitor's bundle (CI checks this).
+  `/health` stays trivial (Render restarts on it); `/health/ready` checks the database and Redis, cached for 30 s.
 - **Paper trading:** Decimal math in `services/portfolio_math.py` (pure). Orders use optimistic concurrency on `portfolios.version` (works on SQLite and Postgres); refuse orders on stale quotes. After `session.rollback()` re-load objects explicitly (`await session.refresh(...)`): lazy loads crash in async code.
 - **Equity history & benchmark** (`services/portfolio_history_service.py`, `jobs/portfolio_snapshots.py`): the
   `portfolio_snapshots` job (6h scheduler + hourly cron) records one equity snapshot per portfolio per

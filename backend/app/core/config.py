@@ -115,6 +115,11 @@ class Settings(BaseSettings):
     # Accounts are refused below this age (COPPA). The date of birth is checked at signup and never stored.
     min_signup_age: int = 13
 
+    # Error reports (core/telemetry.py). Empty means Sentry is never started.
+    sentry_dsn: str = ""
+    # Set by Render on every deploy; tells Sentry which version an error came from.
+    render_git_commit: str = ""
+
     @field_validator("database_url")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:

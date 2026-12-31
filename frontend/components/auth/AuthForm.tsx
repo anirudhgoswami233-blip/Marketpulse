@@ -73,7 +73,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         refuseForAge();
         return;
       }
-      setError(apiError.message);
+      setError(apiError.text);
       setSubmitting(false);
     }
   };

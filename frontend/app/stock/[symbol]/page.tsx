@@ -60,7 +60,7 @@ async function StockContent({ params }: { params: PageProps<"/stock/[symbol]">["
         </EmptyState>
       );
     }
-    return <ErrorState message={info.error.message} retryable={info.error.retryable} />;
+    return <ErrorState message={info.error.message} retryable={info.error.retryable} reference={info.error.reference} />;
   }
   const stock = info.data;
   // Forex pairs and metals have no company behind them: no profile, metrics or company news to fetch.
@@ -173,7 +173,7 @@ async function QuoteSection({ stock }: { stock: SymbolInfo }) {
     return <StockActions info={stock} price={null} currency={stock.currency} />;
   }
   const quote = await settle(api.quote(stock.symbol));
-  if (quote.error) return <ErrorState message={quote.error.message} retryable={quote.error.retryable} />;
+  if (quote.error) return <ErrorState message={quote.error.message} retryable={quote.error.retryable} reference={quote.error.reference} />;
   return <LiveQuote info={stock} quote={quote.data} />;
 }
 
@@ -202,7 +202,7 @@ async function ProfileSection({ symbol }: { symbol: string }) {
     if (profile.error.code === "no_data" || profile.error.code === "unavailable") {
       return <EmptyState title="No company profile available" />;
     }
-    return <ErrorState message={profile.error.message} retryable={profile.error.retryable} />;
+    return <ErrorState message={profile.error.message} retryable={profile.error.retryable} reference={profile.error.reference} />;
   }
   return (
     <>
@@ -221,7 +221,7 @@ async function StatsSection({ stock }: { stock: SymbolInfo }) {
   const quoteData = quote?.data?.data ?? null;
   const metricsData = metrics.data?.data ?? null;
   if (!quoteData && !metricsData && metrics.error && metrics.error.retryable) {
-    return <ErrorState message={metrics.error.message} />;
+    return <ErrorState message={metrics.error.message} reference={metrics.error.reference} />;
   }
   return (
     <>
@@ -236,7 +236,7 @@ async function SignalSection({ symbol }: { symbol: string }) {
   if (signal.error) {
     return (
       <div className="space-y-2">
-        <ErrorState message={signal.error.message} retryable={signal.error.retryable} />
+        <ErrorState message={signal.error.message} retryable={signal.error.retryable} reference={signal.error.reference} />
         <Disclaimer />
       </div>
     );
@@ -264,7 +264,7 @@ async function RatingsSection({ symbol }: { symbol: string }) {
   const ratings = toSettled(await cachedRecommendations(symbol));
   if (ratings.error) {
     if (isMissing(ratings.error)) return <EmptyState title="No analyst coverage for this symbol" />;
-    return <ErrorState message={ratings.error.message} retryable={ratings.error.retryable} />;
+    return <ErrorState message={ratings.error.message} retryable={ratings.error.retryable} reference={ratings.error.reference} />;
   }
   return (
     <>
@@ -282,7 +282,7 @@ async function EarningsSection({ stock }: { stock: SymbolInfo }) {
         {isMissing(earnings.error) ? (
           <EmptyState title="No earnings history for this symbol" />
         ) : (
-          <ErrorState message={earnings.error.message} retryable={earnings.error.retryable} />
+          <ErrorState message={earnings.error.message} retryable={earnings.error.retryable} reference={earnings.error.reference} />
         )}
       </Padded>
     );
@@ -312,7 +312,7 @@ async function PeersSection({ symbol }: { symbol: string }) {
     return (
       <Padded>
         {peers.error && !isMissing(peers.error) ? (
-          <ErrorState message={peers.error.message} retryable={peers.error.retryable} />
+          <ErrorState message={peers.error.message} retryable={peers.error.retryable} reference={peers.error.reference} />
         ) : (
           <EmptyState title="No peers found for this symbol" />
         )}
@@ -324,7 +324,7 @@ async function PeersSection({ symbol }: { symbol: string }) {
 
 async function NewsSection({ symbol }: { symbol: string }) {
   const news = toSettled(await cachedNews(symbol));
-  if (news.error) return <ErrorState message={news.error.message} retryable={news.error.retryable} />;
+  if (news.error) return <ErrorState message={news.error.message} retryable={news.error.retryable} reference={news.error.reference} />;
   return (
     <>
       <NewsList items={news.data.data} />

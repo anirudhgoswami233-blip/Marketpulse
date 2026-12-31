@@ -142,6 +142,24 @@ If the values differ, the Render log says `the proxy secret is wrong` (or `missi
 visitors share one limit until it's fixed. If Render has none, sign-in is limited per account only and registration
 isn't limited. To rotate it, change both and redeploy Vercel; visitors share one limit for the minutes in between.
 
+### Error reports
+
+Optional, and off until you set a DSN. Only errors are sent: no session replay, tracing, breadcrumbs, request
+bodies, headers, cookies or variables. Secrets and email addresses are removed from error messages.
+
+1. Sign up at [sentry.io](https://sentry.io) (free plan) and create **two projects**: *FastAPI* and *Next.js*. Skip
+   the setup wizard, since the code is already here.
+2. In each project, **Settings → Security & Privacy**: turn on **Prevent Storing of IP Addresses**. The browser sends
+   its reports straight to Sentry, which sees the visitor's IP like any website does.
+3. Copy each project's DSN from **Settings → Client Keys (DSN)**:
+   - **Render** → `marketpulse-api` → Environment: `SENTRY_DSN` = the FastAPI project's DSN.
+   - **Vercel** → Environment Variables: `NEXT_PUBLIC_SENTRY_DSN` = the Next.js project's DSN. Then redeploy. It's
+     public by design: a DSN only allows sending reports.
+
+**Finding a user's error:** error screens show a *Reference*. In Sentry, search `request_id:<reference>` (backend
+project) or `reference:<reference>` (Next.js project). In Render's log, search for the reference itself. A short
+number is a crash during server-side rendering, which is also in Vercel's log as `digest`.
+
 ## 5. Allow the Vercel domain on the backend
 
 In Render → `marketpulse-api` → **Environment**:
@@ -213,6 +231,7 @@ tab).
 | `JWT_SECRET` | yes | render.yaml (`generateValue`) | ≥ 32 chars. Rotating it signs everyone out |
 | `CRON_SECRET` | for jobs | render.yaml (`generateValue`) | Bearer token for `/api/v1/internal/jobs*`. Empty disables those endpoints (404) |
 | `PROXY_SHARED_SECRET` | yes | you | ≥ 32 chars, the same value as on Vercel. See [The proxy secret](#the-proxy-secret) |
+| `SENTRY_DSN` | no | you | Error reports. Empty = off. See [Error reports](#error-reports) |
 | `COOKIE_SECURE` | yes | render.yaml | `true` (HTTPS only) |
 | `CORS_ORIGINS` | yes | you | JSON list of frontend origins, e.g. `["https://marketpulse.vercel.app"]` |
 | `CORS_ORIGIN_REGEX` | no | you | Extra allowed origins, e.g. Vercel previews |
@@ -237,6 +256,7 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
 | `API_BASE_URL` | yes | Render service URL |
 | `NEXT_PUBLIC_STREAM_BASE_URL` | yes | Render service URL |
 | `PROXY_SHARED_SECRET` | yes | Secret, server-only. The same value as on Render |
+| `NEXT_PUBLIC_SENTRY_DSN` | no | Error reports. Empty = off. See [Error reports](#error-reports) |
 
 ### GitHub Actions secrets
 
@@ -296,6 +316,25 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
     counts for itself.
   - Sign-in gives the same answer whether or not an account exists. Registration does say that an email is
     already taken, which is why it's limited. Passwords are argon2-hashed.
+
+## Logs and health checks
+
+- **Logs:** outside dev, the API writes one JSON object per line. Each request has one line with `request_id`,
+  `method`, `route`, `status` and `duration_ms`, written when its response ends (for a live-price stream, when the
+  visitor leaves). It shows the route's pattern, such as `/api/v1/stocks/{symbol}/quote`, never the full URL.
+- **`X-Request-ID`:** every API response has one. It's the `request_id` in the logs and in Sentry.
+- **`/health`:** is the process up? Render uses it to decide whether to restart the server, so it checks nothing else.
+- **`/health/ready`:** can it do its work? It checks the database and Redis for up to 2 seconds each, and keeps the
+  result for 30 seconds.
+
+  | Answer | Meaning |
+  |---|---|
+  | 200 `ok` | Both work |
+  | 200 `degraded` | Redis is down. The site still works, with in-process caches and limits |
+  | 503 `unavailable` | The database is down |
+
+  Don't use it as Render's health check: a restart doesn't fix a database. An uptime monitor that calls it every few
+  minutes also keeps Render and Neon awake, which uses up their free hours.
 
 ## Updating and rolling back
 

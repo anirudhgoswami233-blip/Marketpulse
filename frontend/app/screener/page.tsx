@@ -27,7 +27,7 @@ async function ScreenerLoader() {
   await connection();
   const result = toSettled(await cachedScreener());
   if (result.error) {
-    return <ErrorState message={result.error.message} retryable={result.error.retryable} />;
+    return <ErrorState message={result.error.message} retryable={result.error.retryable} reference={result.error.reference} />;
   }
   const screener = result.data;
   const warming = screener.refreshing || screener.pending_fundamentals > 0 || screener.quotes_as_of === null;

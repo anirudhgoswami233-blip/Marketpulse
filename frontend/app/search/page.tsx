@@ -33,7 +33,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
     data = await api.search(q, 50);
   } catch (error) {
     const apiError = toApiError(error);
-    return <ErrorState message={apiError.message} retryable={apiError.retryable} />;
+    return <ErrorState message={apiError.message} retryable={apiError.retryable} reference={apiError.reference} />;
   }
   if (data.results.length === 0) {
     return <EmptyState title={`No matches for “${q}”`}>Check the spelling or search by ticker.</EmptyState>;

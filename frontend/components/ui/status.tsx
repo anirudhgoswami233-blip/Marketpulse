@@ -38,10 +38,13 @@ export function StaleBadge({ asOf, stale }: { asOf: string | null; stale: boolea
 export function ErrorState({
   message,
   retryable = true,
+  reference,
   onRetry,
 }: {
   message: string;
   retryable?: boolean;
+  /** An ID the user can quote when reporting the problem. */
+  reference?: string;
   /** Defaults to re-rendering the current route's server components. */
   onRetry?: () => void;
 }) {
@@ -50,7 +53,14 @@ export function ErrorState({
   const retry = onRetry ?? (() => startTransition(() => router.refresh()));
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-sm border border-border bg-surface-2 px-3 py-2.5 text-[13px]">
-      <p className="text-primary">{message}</p>
+      <div>
+        <p className="text-primary">{message}</p>
+        {reference && (
+          <p className="text-xs text-muted">
+            Reference: <span className="select-all tabular">{reference}</span>
+          </p>
+        )}
+      </div>
       {retryable && (
         <button type="button" onClick={retry} disabled={pending} className="btn">
           {pending ? "Retrying…" : "Try again"}
