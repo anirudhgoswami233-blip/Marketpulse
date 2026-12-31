@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { BacktestNotice } from "@/components/signals/BacktestNotice";
 import { Disclaimer, SignalBadge, SignalCard } from "@/components/signals/SignalCard";
 import { Card, EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/primitives";
 import { ErrorState } from "@/components/ui/status";
@@ -26,6 +27,7 @@ export default function SignalsPage({ searchParams }: PageProps<"/signals">) {
           <Disclaimer />
         </div>
       </div>
+      <BacktestNotice />
       <Card title="How past signals performed" flush>
         <Suspense
           fallback={
