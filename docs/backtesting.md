@@ -3,7 +3,7 @@
 A historical test of the technical rules in `app/signals/engine.py` (v1, unchanged) on the 30 large US stocks in
 `movers_universe`. It is educational and says nothing certain about future returns.
 
-**Status:** step 2 of 4. The prices are downloaded and checked. No strategy or benchmark return has been calculated.
+**Status:** step 3 of 4. **The result on 2014-2025 is a FAIL.** The 2026 holdout is still locked.
 
 ## Pass rule
 
@@ -30,6 +30,31 @@ was added on 31 December 2026, before any return was calculated.
 
 Daily rebalancing and zero cost are side checks. They are reported next to the main result and can't replace it,
 even if they look better.
+
+## Result: FAIL
+
+Run on 31 December 2026 on 2014-2025, after costs. The rules lagged a plain equal mix of the same stocks holding the
+same share of cash, and the whole 95% range is below zero. The uncorrected data also fails.
+
+| Portfolio | Total return | Annual return | Volatility | Sharpe | Worst drop | Turnover a year | Costs | Average invested |
+|---|---|---|---|---|---|---|---|---|
+| Strategy | 164.4% | 8.46% | 8.83% | 0.96 | -14.1% | 5.04x | $19,806 | 57.1% |
+| SPY | 355.4% | 13.50% | 17.34% | 0.82 | -33.7% | 0.02x | $100 | 100.0% |
+| Equal mix | 1233.9% | 24.17% | 18.22% | 1.28 | -29.1% | 0.67x | $7,556 | 100.0% |
+| Scaled equal mix | 360.2% | 13.60% | 10.35% | 1.28 | -17.3% | 0.39x | $2,179 | 57.1% |
+
+Average daily difference, strategy minus scaled equal mix:
+
+| Run | Average | 95% range |
+|---|---|---|
+| **Main, 2014-2025 (decides)** | -0.0190% | -0.0313% to -0.0073% |
+| Uncorrected data, 2014-2025 | -0.0190% | -0.0313% to -0.0073% |
+| Main, 2014-2020 only | -0.0227% | -0.0386% to -0.0082% |
+| Main, 2021-2025 only | -0.0137% | -0.0337% to +0.0059% |
+| Side check: daily rebalancing | -0.0212% | -0.0341% to -0.0090% |
+| Side check: zero cost | -0.0152% | -0.0275% to -0.0036% |
+
+Every figure for every run and period is in `docs/backtest-results.json`. The 2026 holdout has not been run.
 
 ## The holdout is not fully unseen
 
