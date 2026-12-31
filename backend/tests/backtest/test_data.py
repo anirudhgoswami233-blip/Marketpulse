@@ -41,6 +41,7 @@ def root(tmp_path: Path) -> Path:
     for symbol in ("AAA", "SPY"):
         save_rows(symbol, Adjust.SPLITS, [row(day, "100") for day in DAYS], tmp_path)
         save_rows(symbol, Adjust.ALL, [row(day, "90", open="89.5") for day in DAYS], tmp_path)
+    (tmp_path / "corrections.json").write_text('{"corrections": []}', encoding="utf-8")
     return tmp_path
 
 
@@ -66,9 +67,10 @@ def test_the_loader_keeps_the_two_price_sets_apart(root: Path) -> None:
 
 def test_zero_volume_counts_as_unknown_like_in_the_live_app(tmp_path: Path) -> None:
     save_rows("AAA", Adjust.SPLITS, [row("2025-12-30", "1", volume="0"), row("2025-12-31", "1")], tmp_path)
+    save_rows("SPY", Adjust.SPLITS, [row(day, "1") for day in DAYS[:2]], tmp_path)
     for symbol in ("AAA", "SPY"):
         save_rows(symbol, Adjust.ALL, [row(day, "1") for day in DAYS[:2]], tmp_path)
-    history = load_development(["AAA"], tmp_path).signal_history("AAA", d("2025-12-31"))
+    history = load_development(["AAA"], tmp_path, corrected=False).signal_history("AAA", d("2025-12-31"))
     assert history and [bar.volume for bar in history] == [None, 9.0]
 
 

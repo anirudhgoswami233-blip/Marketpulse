@@ -14,6 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from app.backtest.corrections import Correction, apply_corrections, parse
 from app.backtest.market import Market, ReturnBar
 from app.signals.engine import DailyBar
 
@@ -90,8 +91,26 @@ def read_rows(period: Period, symbol: str, adjust: Adjust, root: Path = DATA_DIR
     return rows
 
 
-def load_development(symbols: list[str], root: Path = DATA_DIR) -> Market:
-    """Prices for 2013-2025. Signals get one price set and money the other."""
+def read_corrections(root: Path = DATA_DIR) -> list[Correction]:
+    entries = json.loads((root / "corrections.json").read_text(encoding="utf-8"))["corrections"]
+    return [parse(entry) for entry in entries]
+
+
+def load_development(symbols: list[str], root: Path = DATA_DIR, *, corrected: bool = True) -> Market:
+    """Prices for 2013-2025. Signals get one price set and money the other.
+
+    The corrected prices are the main run; `corrected=False` gives the vendor's own, for the comparison run.
+    """
+    corrections = read_corrections(root) if corrected else []
+    rows = {
+        s: apply_corrections(
+            s,
+            read_rows(Period.DEVELOPMENT, s, Adjust.SPLITS, root),
+            read_rows(Period.DEVELOPMENT, s, Adjust.ALL, root),
+            corrections,
+        )
+        for s in [*symbols, CALENDAR_SYMBOL]
+    }
     signals = {
         s: {
             date.fromisoformat(r["datetime"]): DailyBar(
@@ -100,14 +119,14 @@ def load_development(symbols: list[str], root: Path = DATA_DIR) -> Market:
                 float(r["low"]),
                 float(r["volume"]) or None,  # zero means unknown, as in the live app
             )
-            for r in read_rows(Period.DEVELOPMENT, s, Adjust.SPLITS, root)
+            for r in rows[s][0]
         }
         for s in symbols
     }
     returns = {
         s: {
             date.fromisoformat(r["datetime"]): ReturnBar(Decimal(r["open"]), Decimal(r["close"]))
-            for r in read_rows(Period.DEVELOPMENT, s, Adjust.ALL, root)
+            for r in rows[s][1]
         }
         for s in [*symbols, CALENDAR_SYMBOL]
     }

@@ -24,6 +24,10 @@ can't turn a fail into a pass.
 
 **If it fails,** we publish it as a fail. Any rule change becomes engine v2 and is recorded as a new test.
 
+**Corrected and uncorrected data.** The main run uses the corrected prices (see Data). The same run on the vendor's
+uncorrected prices is reported beside it. If the two disagree on pass or fail, the result is **inconclusive**. This
+was added on 31 December 2026, before any return was calculated.
+
 Daily rebalancing and zero cost are side checks. They are reported next to the main result and can't replace it,
 even if they look better.
 
@@ -79,13 +83,21 @@ in both adjustment types. The vendor's rows are stored unaltered. The files stay
 - All 30 stocks have 252 daily prices on 31 December 2013, so N is 30 throughout.
 - Eight one-day moves above 25% in 2013-2025, all matched to news reports of company results.
 
-**Known vendor errors, not corrected:**
+**Vendor errors that are corrected.** `backend/backtest_data/corrections.json` lists each date, old value, new value,
+reason and source. The loader applies them in memory and stops if an old value doesn't match the downloaded file. A
+corrected dividend rescales the earlier dividend-adjusted prices; signals don't use those.
 
 | Symbol | Date | Problem |
 |---|---|---|
-| AMD | 2015-01-02 | Placeholder row: one price all day (2.67) and zero volume. Zero is read as unknown, as in the live app, so the volume rule is skipped for AMD while that day is in its 20-day window |
-| XOM | 2017-02-07 and 02-08 | The same $0.75 dividend is counted on both days, adding about 0.9% once |
+| AMD | 2015-01-02 | Placeholder row: one price all day (2.67) and zero volume, on the day it moved to Nasdaq. Corrected to 2.70 / 2.73 / 2.64 / 2.69 and 8,330,255 shares. **Low confidence, one source.** Uncorrected, the zero is read as unknown, as in the live app |
+| XOM | 2017-02-07 and 02-08 | The same $0.75 dividend is counted on both days, adding about 0.9% once. Removed from 02-07 |
 | WMT | 2020-08-13 | Dividend counted as $0.06, not $0.18 (split-adjusted), leaving out about 0.3% once |
+| MRK | 2020-06-12, 2020-09-14, 2020-12-14, 2021-03-12 | Dividends about 5% too small: the Organon spin-off factor was applied twice |
+
+**Known and not corrected** (2013 warm-up only):
+
+| Symbol | Date | Problem |
+|---|---|---|
 | UNH | 2013-06-12 and 06-13 | The same $0.28 dividend is counted twice |
 | AAPL, AVGO, COST, JPM, MSFT, NVDA, ORCL | early 2013 | Fewer than four dividends in the year. AAPL's May payment is missing; the others were not checked one by one |
 
@@ -116,6 +128,7 @@ All use the same dates, stock availability, costs, cash rate and simulator as th
 | `app/backtest/decisions.py` | Rebalance dates, N, and target slots for the strategy and benchmarks |
 | `app/backtest/simulator.py` | Orders, fills, costs and daily value |
 | `app/backtest/data.py` | Price files, checksums, and the 2013-2025 loader |
+| `app/backtest/corrections.py` | Applies the committed corrections in memory |
 | `app/backtest/quality.py` | Data checks; reports only, never fixes |
 | `scripts/download_backtest_prices.py` | Downloads missing files through the rate limiter |
 | `scripts/check_backtest_prices.py` | Prints the data report |
