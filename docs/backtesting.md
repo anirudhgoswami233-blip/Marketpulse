@@ -155,4 +155,6 @@ All use the same dates, stock availability, costs, cash rate and simulator as th
 | `app/backtest/quality.py` | Data checks; reports only, never fixes |
 | `scripts/download_backtest_prices.py` | Downloads missing files through the rate limiter |
 | `scripts/check_backtest_prices.py` | Prints the data report |
+| `app/backtest/report.py` | The fixed settings, the reported figures and the verdict |
+| `scripts/run_backtest.py` | Runs 2014-2025 and writes `docs/backtest-results.json` |
 | `app/backtest/evaluation.py` | Runs all four portfolios; bootstrap and pass rule |

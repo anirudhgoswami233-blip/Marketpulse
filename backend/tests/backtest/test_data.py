@@ -134,6 +134,6 @@ def test_nyse_calendar_matches_published_session_counts() -> None:
     ],
 )
 def test_the_data_is_frozen(name: str, frozen: str) -> None:
-    """Frozen on 31 December 2026, before any return was calculated. A change means a new test, not an edit."""
+    """Frozen on 31 December 2026, before any return was calculated. A change means a new test."""
     content = json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
     assert hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest() == frozen
