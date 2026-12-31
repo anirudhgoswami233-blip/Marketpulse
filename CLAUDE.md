@@ -22,6 +22,7 @@ backend/
       registry.py   # maps each capability to a provider; services never name a vendor
     services/       # business logic (markets, portfolio, brief)
     signals/        # indicator math + scoring engine (pure functions)
+    backtest/       # historical test of the signal rules (pure; rules and pass mark in docs/backtesting.md)
     models/         # SQLAlchemy models
     schemas/        # Pydantic request/response schemas
     jobs/           # APScheduler jobs (daily brief, symbol refresh)
@@ -45,6 +46,7 @@ cd backend && .venv/Scripts/ruff format . && .venv/Scripts/ruff check . && .venv
 cd backend && .venv/Scripts/alembic upgrade head
 cd backend && .venv/Scripts/python scripts/check_finnhub_endpoints.py
 cd backend && .venv/Scripts/python scripts/seed_symbols.py
+cd backend && .venv/Scripts/python scripts/check_backtest_prices.py   # report on the local backtest price files
 # frontend (copy .env.example to .env.local first)
 cd frontend && npm install
 cd frontend && npm run dev

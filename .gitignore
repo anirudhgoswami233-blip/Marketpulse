@@ -27,3 +27,7 @@ Thumbs.db
 
 # Temporary local run logs (app review)
 .review-*.log
+
+# Backtest price files (only their checksums are committed)
+backend/backtest_data/development/
+backend/backtest_data/holdout/
