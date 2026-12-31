@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime, time
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -108,6 +108,29 @@ class TwelveDataProvider(MarketDataProvider):
             exchange_timezone=meta.get("exchange_timezone") or None,
             bars=bars,
         )
+
+    async def download_daily_rows(
+        self, symbol: str, adjust: Literal["splits", "all"], start: date, end: date
+    ) -> dict[str, Any]:
+        """The vendor's own daily rows, unaltered, for the backtest's fixed price files (one credit).
+
+        Not cached: the caller saves the result to disk and never asks twice.
+        """
+        raw = await self._get(
+            "/time_series",
+            {
+                "symbol": to_vendor_symbol(symbol),
+                "interval": Interval.DAY_1.value,
+                "start_date": start.isoformat(),
+                "end_date": end.isoformat(),
+                "outputsize": 5000,
+                "order": "asc",
+                "adjust": adjust,
+            },
+        )
+        if not isinstance(raw.get("values"), list) or not raw["values"]:
+            raise NoDataError(self.name, f"no daily rows for {symbol}")
+        return raw
 
     @cached(ttl=TTL_QUOTE)
     async def get_quote(self, symbol: str) -> Quote:

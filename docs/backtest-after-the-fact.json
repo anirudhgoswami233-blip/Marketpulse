@@ -1,0 +1,62 @@
+{
+  "note": "After the fact: made once the 2014-2025 result was known. It can't change the verdict.",
+  "periods": {
+    "2014-2025": {
+      "strategy_invested": 0.5705764651885868,
+      "matched_mix": {
+        "sessions": 3016,
+        "total_return": 3.5938063810434686,
+        "annual_return": 0.13586685294394774,
+        "volatility": 0.10333261535406825,
+        "sharpe": 1.28490576059709,
+        "worst_drop": -0.17284360721337588,
+        "turnover": 0.3877057811368029,
+        "total_cost": 2174.610198066519,
+        "invested": 0.5705775181159564
+      },
+      "difference": {
+        "mean": -0.00018894349751035516,
+        "low": -0.000312585422563366,
+        "high": -7.216056903591996e-05
+      }
+    },
+    "2014-2020": {
+      "strategy_invested": 0.5941934046498801,
+      "matched_mix": {
+        "sessions": 1761,
+        "total_return": 1.7042927527036453,
+        "annual_return": 0.15299415555839335,
+        "volatility": 0.11160160000518929,
+        "sharpe": 1.331906827520628,
+        "worst_drop": -0.1795850374759368,
+        "turnover": 0.37922171391973475,
+        "total_cost": 851.4194295107512,
+        "invested": 0.5941947229575769
+      },
+      "difference": {
+        "mean": -0.000249654606421055,
+        "low": -0.0004101291910187203,
+        "high": -0.00010523232247763287
+      }
+    },
+    "2021-2025": {
+      "strategy_invested": 0.5374374768289552,
+      "matched_mix": {
+        "sessions": 1255,
+        "total_return": 0.709377098284451,
+        "annual_return": 0.11366123930514616,
+        "volatility": 0.09211652284583914,
+        "sharpe": 1.2149060352107977,
+        "worst_drop": -0.13481331782428074,
+        "turnover": 0.38019912565764924,
+        "total_cost": 1208.746062906891,
+        "invested": 0.5374382055418783
+      },
+      "difference": {
+        "mean": -0.00010934648206968597,
+        "low": -0.00030145316601913044,
+        "high": 7.859373181106071e-05
+      }
+    }
+  }
+}

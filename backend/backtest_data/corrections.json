@@ -1,0 +1,131 @@
+{
+  "corrections": [
+    {
+      "symbol": "AMD",
+      "date": "2015-01-02",
+      "kind": "price",
+      "old": {
+        "open": "2.67",
+        "high": "2.67",
+        "low": "2.67",
+        "close": "2.67",
+        "volume": "0"
+      },
+      "new": {
+        "open": "2.70",
+        "high": "2.73",
+        "low": "2.64",
+        "close": "2.69",
+        "volume": "8330255"
+      },
+      "reason": "Placeholder row: the previous close repeated all day with zero volume, on the day AMD moved from NYSE to Nasdaq.",
+      "sources": [
+        "https://www.statmuse.com/money/ask/amd-stock-price-january-2-2015"
+      ],
+      "confidence": "low confidence, one source"
+    },
+    {
+      "symbol": "MRK",
+      "date": "2020-06-12",
+      "kind": "dividend",
+      "old": {
+        "dividend": "0.5554"
+      },
+      "new": {
+        "dividend": "0.582061"
+      },
+      "reason": "Declared $0.61, which is 0.582061 after the 1.048 Organon spin-off factor. The vendor applied the factor twice.",
+      "sources": [
+        "https://www.merck.com/investor-relations/stock-info/",
+        "https://companiesmarketcap.com/merck/stock-splits/"
+      ],
+      "confidence": "high"
+    },
+    {
+      "symbol": "MRK",
+      "date": "2020-09-14",
+      "kind": "dividend",
+      "old": {
+        "dividend": "0.5554"
+      },
+      "new": {
+        "dividend": "0.582061"
+      },
+      "reason": "Declared $0.61, which is 0.582061 after the 1.048 Organon spin-off factor. The vendor applied the factor twice.",
+      "sources": [
+        "https://www.merck.com/investor-relations/stock-info/",
+        "https://companiesmarketcap.com/merck/stock-splits/"
+      ],
+      "confidence": "high"
+    },
+    {
+      "symbol": "MRK",
+      "date": "2020-12-14",
+      "kind": "dividend",
+      "old": {
+        "dividend": "0.5918"
+      },
+      "new": {
+        "dividend": "0.620229"
+      },
+      "reason": "Declared $0.65, which is 0.620229 after the 1.048 Organon spin-off factor. The vendor applied the factor twice.",
+      "sources": [
+        "https://www.merck.com/investor-relations/stock-info/",
+        "https://companiesmarketcap.com/merck/stock-splits/"
+      ],
+      "confidence": "high"
+    },
+    {
+      "symbol": "MRK",
+      "date": "2021-03-12",
+      "kind": "dividend",
+      "old": {
+        "dividend": "0.5918"
+      },
+      "new": {
+        "dividend": "0.620229"
+      },
+      "reason": "Declared $0.65, which is 0.620229 after the 1.048 Organon spin-off factor. The vendor applied the factor twice.",
+      "sources": [
+        "https://www.merck.com/investor-relations/stock-info/",
+        "https://companiesmarketcap.com/merck/stock-splits/"
+      ],
+      "confidence": "high"
+    },
+    {
+      "symbol": "WMT",
+      "date": "2020-08-13",
+      "kind": "dividend",
+      "old": {
+        "dividend": "0.06"
+      },
+      "new": {
+        "dividend": "0.18"
+      },
+      "reason": "Declared $0.54, which is $0.18 after the 3-for-1 split of 2024. The vendor divided by 3 twice.",
+      "sources": [
+        "https://corporate.walmart.com/news/2020/02/18/walmart-raises-annual-dividend-to-2-16-per-share-marking-47th-consecutive-year-of-dividend-increases",
+        "https://companiesmarketcap.com/walmart/dividends/"
+      ],
+      "confidence": "high"
+    },
+    {
+      "symbol": "XOM",
+      "date": "2017-02-07",
+      "kind": "dividend",
+      "old": {
+        "dividend": "0.75"
+      },
+      "new": {
+        "dividend": "0"
+      },
+      "reason": "One dividend counted on two days. The ex-dividend date was 2017-02-08; Exxon had first announced the wrong record date.",
+      "sources": [
+        "https://us.trendlyne.com/us/equity/Dividend/XOM/1405167/exxon-mobil-corp-dividend",
+        "https://companiesmarketcap.com/exxon-mobil/dividends/",
+        "https://investor.exxonmobil.com/company-information/press-releases/detail/397/correcting-and-replacing-exxon-mobil-corporation-declares"
+      ],
+      "confidence": "high"
+    }
+  ]
+}
