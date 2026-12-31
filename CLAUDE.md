@@ -46,6 +46,7 @@ cd backend && .venv/Scripts/ruff format . && .venv/Scripts/ruff check . && .venv
 cd backend && .venv/Scripts/alembic upgrade head
 cd backend && .venv/Scripts/python scripts/check_finnhub_endpoints.py
 cd backend && .venv/Scripts/python scripts/seed_symbols.py
+cd backend && .venv/Scripts/python scripts/check_backtest_prices.py   # report on the local backtest price files
 # frontend (copy .env.example to .env.local first)
 cd frontend && npm install
 cd frontend && npm run dev

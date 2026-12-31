@@ -3,7 +3,7 @@
 A historical test of the technical rules in `app/signals/engine.py` (v1, unchanged) on the 30 large US stocks in
 `movers_universe`. It is educational and says nothing certain about future returns.
 
-**Status:** step 1 of 4. The simulator is built and tested on made-up prices. No real prices have been used.
+**Status:** step 2 of 4. The prices are downloaded and checked. No strategy or benchmark return has been calculated.
 
 ## Pass rule
 
@@ -34,7 +34,10 @@ results were seen before this test was designed:** the Signals page showed, amon
 -3.30% after 20 days with a 33.2% hit rate (n = 187), and -1.15% after 5 days (n = 347). The holdout is therefore
 weaker evidence than data nobody had looked at.
 
-The holdout lock is part of step 2, with the data loader. It does not exist yet.
+The 2026 prices are in separate files, and the only loader (`load_development`) never opens them. The unlock (one
+logged run, a second refused) is built in step 4. So far 2026 has been read only by the data check: dates, zero or
+negative prices, highs below lows, and a count of moves above 25%. That count is 1, for NVDA. It isn't a missed
+stock split; its date, size and direction were not displayed.
 
 ## Rules
 
@@ -65,6 +68,29 @@ less than $0.01 are rounding and are not traded.
 - More than 5 sessions in a row without a price while held: the run stops with an error.
 - Gaps are never filled in for the indicators.
 
+## Data
+
+Twelve Data daily prices for the 30 stocks and SPY, 2 January 2013 to 30 December 2026, downloaded on 31 December 2026
+in both adjustment types. The vendor's rows are stored unaltered. The files stay out of git;
+`backend/backtest_data/checksums.json` holds their SHA-256 checksums, and the loader refuses a file that doesn't match.
+
+- Every symbol has all 3,520 sessions. SPY's dates match the NYSE holiday rules exactly.
+- No zero or negative prices, and no highs below lows.
+- All 30 stocks have 252 daily prices on 31 December 2013, so N is 30 throughout.
+- Eight one-day moves above 25% in 2013-2025, all matched to news reports of company results.
+
+**Known vendor errors, not corrected:**
+
+| Symbol | Date | Problem |
+|---|---|---|
+| AMD | 2015-01-02 | Placeholder row: one price all day (2.67) and zero volume. Zero is read as unknown, as in the live app, so the volume rule is skipped for AMD while that day is in its 20-day window |
+| XOM | 2017-02-07 and 02-08 | The same $0.75 dividend is counted on both days, adding about 0.9% once |
+| WMT | 2020-08-13 | Dividend counted as $0.06, not $0.18 (split-adjusted), leaving out about 0.3% once |
+| UNH | 2013-06-12 and 06-13 | The same $0.28 dividend is counted twice |
+| AAPL, AVGO, COST, JPM, MSFT, NVDA, ORCL | early 2013 | Fewer than four dividends in the year. AAPL's May payment is missing; the others were not checked one by one |
+
+The 2013 problems can't affect results: returns start in 2014, and signals don't use dividend-adjusted prices.
+
 ## Benchmarks
 
 All use the same dates, stock availability, costs, cash rate and simulator as the strategy.
@@ -89,4 +115,8 @@ All use the same dates, stock availability, costs, cash rate and simulator as th
 | `app/backtest/market.py` | Holds both price sets; hands out signal history up to a date and no further |
 | `app/backtest/decisions.py` | Rebalance dates, N, and target slots for the strategy and benchmarks |
 | `app/backtest/simulator.py` | Orders, fills, costs and daily value |
+| `app/backtest/data.py` | Price files, checksums, and the 2013-2025 loader |
+| `app/backtest/quality.py` | Data checks; reports only, never fixes |
+| `scripts/download_backtest_prices.py` | Downloads missing files through the rate limiter |
+| `scripts/check_backtest_prices.py` | Prints the data report |
 | `app/backtest/evaluation.py` | Runs all four portfolios; bootstrap and pass rule |

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import httpx
@@ -182,3 +182,24 @@ async def test_quote_without_price_is_no_data(
     respx_mock.get(f"{BASE_URL}/quote").respond(json={"symbol": "ZZZ/USD"})
     with pytest.raises(NoDataError):
         await provider.get_quote("FX:ZZZ_USD")
+
+
+async def test_download_asks_for_one_adjustment_and_returns_the_rows_unaltered(
+    provider: TwelveDataProvider, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.get(f"{BASE_URL}/time_series").respond(json=SERIES)
+
+    raw = await provider.download_daily_rows("BRK.B", "all", date(2013, 1, 1), date(2026, 12, 31))
+
+    assert raw["values"] == SERIES["values"]
+    params = dict(route.calls.last.request.url.params)
+    assert (params["symbol"], params["adjust"], params["outputsize"]) == ("BRK.B", "all", "5000")
+    assert (params["start_date"], params["end_date"]) == ("2013-01-01", "2026-12-31")
+
+
+async def test_download_without_rows_is_an_error(
+    provider: TwelveDataProvider, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(f"{BASE_URL}/time_series").respond(json={"status": "ok", "values": []})
+    with pytest.raises(NoDataError):
+        await provider.download_daily_rows("AAPL", "splits", date(2013, 1, 1), date(2026, 12, 31))
