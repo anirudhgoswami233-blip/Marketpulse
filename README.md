@@ -1,5 +1,7 @@
 # MarketPulse
 
+[![CI](https://github.com/anirudhgoswami233-blip/Marketpulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anirudhgoswami233-blip/Marketpulse/actions/workflows/ci.yml)
+
 **[Live demo →](https://marketpulse-rose-seven.vercel.app)**
 
 > The backend runs on Render's free tier and sleeps after ~15 idle minutes. If nobody has used the demo for a

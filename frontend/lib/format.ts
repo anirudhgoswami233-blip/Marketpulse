@@ -69,7 +69,8 @@ export function formatPct(value: string | number | null | undefined, signed = tr
 export function formatCompact(value: string | number | null | undefined, currency?: string | null): string {
   const n = toNumber(value);
   if (n === null) return "—";
-  const options: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 2 };
+  // Never pad with zeros, whatever minimum the currency style would default to: "$3.1T", not "$3.10T".
+  const options: Intl.NumberFormatOptions = { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 };
   if (currency) {
     try {
       return new Intl.NumberFormat(LOCALE, { ...options, style: "currency", currency }).format(n);
