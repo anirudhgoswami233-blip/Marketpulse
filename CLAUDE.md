@@ -138,6 +138,10 @@ Update this section if commands change.
   — while max drawdown shows from the first decline. The UI's Risk card shows a "fills in as history builds"
   caveat while vol/Sharpe/beta are null.
 
+- **Backtest page** (`frontend/app/backtest/page.tsx`): static, built from `frontend/lib/backtest-results.json`, an exact
+  copy of `docs/backtest-results.json` (a test compares them). The app never runs a backtest. `BacktestNotice` on
+  /signals and /brief describes engine v1; review its text when `ENGINE_VERSION` changes.
+
 ## Coding conventions
 - **Python:** type hints everywhere, Pydantic for all I/O, async I/O (`httpx.AsyncClient`), format with `ruff format`, lint with `ruff check`.
 - **TypeScript:** strict mode, no `any`, server components by default, client components only when interactivity is needed.

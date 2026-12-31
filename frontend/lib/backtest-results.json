@@ -1,0 +1,669 @@
+{
+  "verdict": "FAIL",
+  "cases": {
+    "main": {
+      "first_day": "2014-01-03",
+      "last_day": "2025-12-31",
+      "cancelled_orders": 0,
+      "periods": {
+        "2014-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 3016,
+              "total_return": 1.6438619523327977,
+              "annual_return": 0.08462571722622325,
+              "volatility": 0.08831541880307506,
+              "sharpe": 0.9642587048506523,
+              "worst_drop": -0.14060433867225497,
+              "turnover": 5.035596078123757,
+              "total_cost": 19805.894220857615,
+              "invested": 0.5705764651885868
+            },
+            "SPY": {
+              "sessions": 3016,
+              "total_return": 3.5541185354545117,
+              "annual_return": 0.13504365010161967,
+              "volatility": 0.17340912587637267,
+              "sharpe": 0.8175752462687035,
+              "worst_drop": -0.33719529651927516,
+              "turnover": 0.01934163619537762,
+              "total_cost": 99.90009989999211,
+              "invested": 0.9999999999993975
+            },
+            "equal mix": {
+              "sessions": 3016,
+              "total_return": 12.338542122502389,
+              "annual_return": 0.2416744024397448,
+              "volatility": 0.18219588412435025,
+              "sharpe": 1.2798971433805577,
+              "worst_drop": -0.2910148004982771,
+              "turnover": 0.6651535348716053,
+              "total_cost": 7556.420404028358,
+              "invested": 0.9999591813024069
+            },
+            "scaled equal mix": {
+              "sessions": 3016,
+              "total_return": 3.6015273327993107,
+              "annual_return": 0.1360262427493184,
+              "volatility": 0.1034520389906718,
+              "sharpe": 1.2848990699888523,
+              "worst_drop": -0.17303141385526166,
+              "turnover": 0.38810855309713427,
+              "total_cost": 2179.148312791966,
+              "invested": 0.5712319911473539
+            }
+          },
+          "difference": {
+            "mean": -0.0001895496719609864,
+            "low": -0.0003132289634153935,
+            "high": -7.267639288883401e-05
+          }
+        },
+        "2014-2020": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1761,
+              "total_return": 0.7637128946457108,
+              "annual_return": 0.08458590714003766,
+              "volatility": 0.09486322761855712,
+              "sharpe": 0.9037218566476589,
+              "worst_drop": -0.14060433867225497,
+              "turnover": 5.147859931185057,
+              "total_cost": 9149.356052711579,
+              "invested": 0.5941934046498801
+            },
+            "SPY": {
+              "sessions": 1761,
+              "total_return": 1.3313694072104139,
+              "annual_return": 0.12876968012328027,
+              "volatility": 0.17504086420665566,
+              "sharpe": 0.7801676691443209,
+              "worst_drop": -0.33719529651927516,
+              "turnover": 0.04898089571857129,
+              "total_cost": 99.90009989999211,
+              "invested": 0.9999999999992223
+            },
+            "equal mix": {
+              "sessions": 1761,
+              "total_return": 4.085992376018723,
+              "annual_return": 0.2620679102683907,
+              "volatility": 0.18938204449056367,
+              "sharpe": 1.3246808152877076,
+              "worst_drop": -0.2910148004982771,
+              "turnover": 0.6069711407431191,
+              "total_cost": 1925.9701707107988,
+              "invested": 0.9999662468170798
+            },
+            "scaled equal mix": {
+              "sessions": 1761,
+              "total_return": 1.6065339076320329,
+              "annual_return": 0.14693520134232196,
+              "volatility": 0.10725534196523037,
+              "sharpe": 1.3322776816708235,
+              "worst_drop": -0.17303141385526166,
+              "turnover": 0.36675404583741567,
+              "total_cost": 807.8633268071959,
+              "invested": 0.5713060192026992
+            }
+          },
+          "difference": {
+            "mean": -0.00022684097678260542,
+            "low": -0.0003859429431215849,
+            "high": -8.23635615456634e-05
+          }
+        },
+        "2021-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1255,
+              "total_return": 0.4990319344826748,
+              "annual_return": 0.08468158069537579,
+              "volatility": 0.07824598311253118,
+              "sharpe": 1.0781078173068857,
+              "worst_drop": -0.1041474738462792,
+              "turnover": 4.94309802621203,
+              "total_cost": 10656.538168146037,
+              "invested": 0.5374374768289552
+            },
+            "SPY": {
+              "sessions": 1255,
+              "total_return": 0.9534092372361163,
+              "annual_return": 0.14390604535047635,
+              "volatility": 0.17116172128937107,
+              "sharpe": 0.8710529748069029,
+              "worst_drop": -0.244997707529654,
+              "turnover": 0.0,
+              "total_cost": 0.0,
+              "invested": 0.9999999999996431
+            },
+            "equal mix": {
+              "sessions": 1255,
+              "total_return": 1.6226036408146762,
+              "annual_return": 0.21361289825803276,
+              "volatility": 0.1716681420530113,
+              "sharpe": 1.2138849130683356,
+              "worst_drop": -0.24529265892446628,
+              "turnover": 0.687746561676448,
+              "total_cost": 5630.450233317559,
+              "invested": 0.999949267062296
+            },
+            "scaled equal mix": {
+              "sessions": 1255,
+              "total_return": 0.7653817275600596,
+              "annual_return": 0.12089365194582147,
+              "volatility": 0.09790188279857638,
+              "sharpe": 1.2148673320581693,
+              "worst_drop": -0.1430513150732715,
+              "turnover": 0.4018991304642849,
+              "total_cost": 1371.28498598477,
+              "invested": 0.5711281159238775
+            }
+          },
+          "difference": {
+            "mean": -0.00013722298846228432,
+            "low": -0.0003366190793129137,
+            "high": 5.89999095047957e-05
+          }
+        }
+      }
+    },
+    "uncorrected data": {
+      "first_day": "2014-01-03",
+      "last_day": "2025-12-31",
+      "cancelled_orders": 0,
+      "periods": {
+        "2014-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 3016,
+              "total_return": 1.6435551445343433,
+              "annual_return": 0.0846152000339151,
+              "volatility": 0.08831520065008466,
+              "sharpe": 0.9641510369304348,
+              "worst_drop": -0.1406043391196159,
+              "turnover": 5.035590734986729,
+              "total_cost": 19804.542693545714,
+              "invested": 0.5705764395190861
+            },
+            "SPY": {
+              "sessions": 3016,
+              "total_return": 3.5541185354545117,
+              "annual_return": 0.13504365010161967,
+              "volatility": 0.17340912587637267,
+              "sharpe": 0.8175752462687035,
+              "worst_drop": -0.33719529651927516,
+              "turnover": 0.01934163619537762,
+              "total_cost": 99.90009989999211,
+              "invested": 0.9999999999993975
+            },
+            "equal mix": {
+              "sessions": 3016,
+              "total_return": 12.340545778940621,
+              "annual_return": 0.2416899858294559,
+              "volatility": 0.1821938977212819,
+              "sharpe": 1.2799780268756016,
+              "worst_drop": -0.29101479967276833,
+              "turnover": 0.6651380611985321,
+              "total_cost": 7557.489670321076,
+              "invested": 0.9999591842123913
+            },
+            "scaled equal mix": {
+              "sessions": 3016,
+              "total_return": 3.6019269794455937,
+              "annual_return": 0.13603448630263681,
+              "volatility": 0.10345092119561318,
+              "sharpe": 1.2849820062551431,
+              "worst_drop": -0.1730314059262179,
+              "turnover": 0.3880954633510859,
+              "total_cost": 2179.2804404693816,
+              "invested": 0.571232111953134
+            }
+          },
+          "difference": {
+            "mean": -0.0001896165872356477,
+            "low": -0.0003132383823664216,
+            "high": -7.279794574920959e-05
+          }
+        },
+        "2014-2020": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1761,
+              "total_return": 0.7635082237921285,
+              "annual_return": 0.08456789543416043,
+              "volatility": 0.0948628800931308,
+              "sharpe": 0.9035496981929604,
+              "worst_drop": -0.1406043391196159,
+              "turnover": 5.147836098317793,
+              "total_cost": 9149.241166782318,
+              "invested": 0.5941933606875222
+            },
+            "SPY": {
+              "sessions": 1761,
+              "total_return": 1.3313694072104139,
+              "annual_return": 0.12876968012328027,
+              "volatility": 0.17504086420665566,
+              "sharpe": 0.7801676691443209,
+              "worst_drop": -0.33719529651927516,
+              "turnover": 0.04898089571857129,
+              "total_cost": 99.90009989999211,
+              "invested": 0.9999999999992223
+            },
+            "equal mix": {
+              "sessions": 1761,
+              "total_return": 4.086824498865905,
+              "annual_return": 0.2620974567116692,
+              "volatility": 0.1893787437207461,
+              "sharpe": 1.3248242930532164,
+              "worst_drop": -0.29101479967276833,
+              "turnover": 0.6069209534234501,
+              "total_cost": 1926.1989815947109,
+              "invested": 0.9999662513627673
+            },
+            "scaled equal mix": {
+              "sessions": 1761,
+              "total_return": 1.606780476969143,
+              "annual_return": 0.14695072657631214,
+              "volatility": 0.10725348209558525,
+              "sharpe": 1.3324251869929689,
+              "worst_drop": -0.1730314059262179,
+              "turnover": 0.3667218271351634,
+              "total_cost": 807.8776862659366,
+              "invested": 0.5713062460806032
+            }
+          },
+          "difference": {
+            "mean": -0.00022695997721822962,
+            "low": -0.0003860002234021157,
+            "high": -8.258959217006266e-05
+          }
+        },
+        "2021-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1255,
+              "total_return": 0.49903193467951135,
+              "annual_return": 0.08468158072397514,
+              "volatility": 0.0782459831203962,
+              "sharpe": 1.0781078175435201,
+              "worst_drop": -0.10414747384649647,
+              "turnover": 4.943098026206079,
+              "total_cost": 10655.301526763395,
+              "invested": 0.5374374768277586
+            },
+            "SPY": {
+              "sessions": 1255,
+              "total_return": 0.9534092372361163,
+              "annual_return": 0.14390604535047635,
+              "volatility": 0.17116172128937107,
+              "sharpe": 0.8710529748069029,
+              "worst_drop": -0.244997707529654,
+              "turnover": 0.0,
+              "total_cost": 0.0,
+              "invested": 0.9999999999996431
+            },
+            "equal mix": {
+              "sessions": 1255,
+              "total_return": 1.6225685163533483,
+              "annual_return": 0.21360963451216075,
+              "volatility": 0.1716681692848512,
+              "sharpe": 1.2138690691953788,
+              "worst_drop": -0.24529265892454633,
+              "turnover": 0.6877456901778387,
+              "total_cost": 5631.290688726365,
+              "invested": 0.9999492676770826
+            },
+            "scaled equal mix": {
+              "sessions": 1255,
+              "total_return": 0.7653680546189192,
+              "annual_return": 0.12089190875116596,
+              "volatility": 0.097901894186867,
+              "sharpe": 1.214851309508345,
+              "worst_drop": -0.14305130880936057,
+              "turnover": 0.4018986450728625,
+              "total_cost": 1371.4027542034448,
+              "invested": 0.5711280878906054
+            }
+          },
+          "difference": {
+            "mean": -0.0001372168185031164,
+            "low": -0.0003366070646589061,
+            "high": 5.9012062277048356e-05
+          }
+        }
+      }
+    },
+    "side check: daily rebalancing": {
+      "first_day": "2014-01-02",
+      "last_day": "2025-12-31",
+      "cancelled_orders": 0,
+      "periods": {
+        "2014-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 3017,
+              "total_return": 1.4623167159657187,
+              "annual_return": 0.0781710307937109,
+              "volatility": 0.08424399703929454,
+              "sharpe": 0.9357741370266487,
+              "worst_drop": -0.1257489161932408,
+              "turnover": 10.548435798599748,
+              "total_cost": 39756.66934555339,
+              "invested": 0.5708464890809791
+            },
+            "SPY": {
+              "sessions": 3017,
+              "total_return": 3.5605810164639804,
+              "annual_return": 0.13513043657127377,
+              "volatility": 0.1733717332976542,
+              "sharpe": 0.818155322652822,
+              "worst_drop": -0.33719529651931224,
+              "turnover": 0.019311276888782338,
+              "total_cost": 99.90009990001478,
+              "invested": 0.9999999999995247
+            },
+            "equal mix": {
+              "sessions": 3017,
+              "total_return": 12.259345934803177,
+              "annual_return": 0.24096789704952637,
+              "volatility": 0.18235422676941399,
+              "sharpe": 1.2758236156860108,
+              "worst_drop": -0.29032147554216436,
+              "turnover": 1.3912349156594017,
+              "total_cost": 15767.822062673004,
+              "invested": 0.9999844092269362
+            },
+            "scaled equal mix": {
+              "sessions": 3017,
+              "total_return": 3.5655110824854575,
+              "annual_return": 0.1352328810416954,
+              "volatility": 0.10410039640938419,
+              "sharpe": 1.270843288426861,
+              "worst_drop": -0.17578608083599678,
+              "turnover": 0.8028925086795221,
+              "total_cost": 4490.334512782568,
+              "invested": 0.5710595896383046
+            }
+          },
+          "difference": {
+            "mean": -0.0002121505415488897,
+            "low": -0.0003413535286171404,
+            "high": -8.996891616426299e-05
+          }
+        },
+        "2014-2020": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1762,
+              "total_return": 0.6758319984585159,
+              "annual_return": 0.07663696140555154,
+              "volatility": 0.08882564735232494,
+              "sharpe": 0.8759956818253819,
+              "worst_drop": -0.1257489161932408,
+              "turnover": 10.978704606497542,
+              "total_cost": 19105.4884367055,
+              "invested": 0.5940658401232878
+            },
+            "SPY": {
+              "sessions": 1762,
+              "total_return": 1.3346777160307388,
+              "annual_return": 0.12892101497058106,
+              "volatility": 0.17497650730714612,
+              "sharpe": 0.7811565001563002,
+              "worst_drop": -0.33719529651931224,
+              "turnover": 0.04889256604042523,
+              "total_cost": 99.90009990001478,
+              "invested": 0.9999999999993867
+            },
+            "equal mix": {
+              "sessions": 1762,
+              "total_return": 4.105024361555836,
+              "annual_return": 0.26257547710993845,
+              "volatility": 0.1896489606645671,
+              "sharpe": 1.325214152220616,
+              "worst_drop": -0.29032147554216436,
+              "turnover": 1.2768913976922727,
+              "total_cost": 4046.163374209932,
+              "invested": 0.9999856692095817
+            },
+            "scaled equal mix": {
+              "sessions": 1762,
+              "total_return": 1.600487414890872,
+              "annual_return": 0.14646510111528532,
+              "volatility": 0.10827080105767303,
+              "sharpe": 1.3170314985889258,
+              "worst_drop": -0.17578608083599678,
+              "turnover": 0.7557280014521902,
+              "total_cost": 1662.760654336716,
+              "invested": 0.5710763547198457
+            }
+          },
+          "difference": {
+            "mean": -0.00025708401529535605,
+            "low": -0.0004213917898813225,
+            "high": -0.00010344761117851031
+          }
+        },
+        "2021-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1255,
+              "total_return": 0.46931000137879963,
+              "annual_return": 0.08032852926973844,
+              "volatility": 0.07738966037971505,
+              "sharpe": 1.037204259325913,
+              "worst_drop": -0.10383150421411014,
+              "turnover": 10.17947915064447,
+              "total_cost": 20651.18090884789,
+              "invested": 0.5382468902470766
+            },
+            "SPY": {
+              "sessions": 1255,
+              "total_return": 0.9534092372362095,
+              "annual_return": 0.14390604535048745,
+              "volatility": 0.17116172128938456,
+              "sharpe": 0.8710529748069031,
+              "worst_drop": -0.24499770752967243,
+              "turnover": 0.0,
+              "total_cost": 0.0,
+              "invested": 0.9999999999997187
+            },
+            "equal mix": {
+              "sessions": 1255,
+              "total_return": 1.597312959886088,
+              "annual_return": 0.21125380611192934,
+              "volatility": 0.1716510760618884,
+              "sharpe": 1.202639190236691,
+              "worst_drop": -0.24649579982697312,
+              "turnover": 1.4356981335118468,
+              "total_cost": 11721.658688463072,
+              "invested": 0.9999826402313815
+            },
+            "scaled equal mix": {
+              "sessions": 1255,
+              "total_return": 0.7556366765485947,
+              "annual_return": 0.11964848719666543,
+              "volatility": 0.09798140062016061,
+              "sharpe": 1.202607628272439,
+              "worst_drop": -0.14428436864713412,
+              "turnover": 0.8334896481726518,
+              "total_cost": 2827.5738584458522,
+              "invested": 0.5710360517309937
+            }
+          },
+          "difference": {
+            "mean": -0.0001490646604801457,
+            "low": -0.00034549505887791537,
+            "high": 5.058380177625884e-05
+          }
+        }
+      }
+    },
+    "side check: zero cost": {
+      "first_day": "2014-01-03",
+      "last_day": "2025-12-31",
+      "cancelled_orders": 0,
+      "periods": {
+        "2014-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 3016,
+              "total_return": 1.984378973905808,
+              "annual_return": 0.09566080918094277,
+              "volatility": 0.08830775297340786,
+              "sharpe": 1.0790007922777207,
+              "worst_drop": -0.13939810352168647,
+              "turnover": 5.029530434325804,
+              "total_cost": 0.0,
+              "invested": 0.5704680006508958
+            },
+            "SPY": {
+              "sessions": 3016,
+              "total_return": 3.55867265399215,
+              "annual_return": 0.1351384445371966,
+              "volatility": 0.17340567187564307,
+              "sharpe": 0.8180699288292904,
+              "worst_drop": -0.3371952965193751,
+              "turnover": 0.01934163916343829,
+              "total_cost": 0.0,
+              "invested": 0.9999999999997405
+            },
+            "equal mix": {
+              "sessions": 3016,
+              "total_return": 12.54776185376972,
+              "annual_return": 0.2432901356052195,
+              "volatility": 0.18218998415867507,
+              "sharpe": 1.2870757407335331,
+              "worst_drop": -0.290868681425426,
+              "turnover": 0.6656084591838511,
+              "total_cost": 0.0,
+              "invested": 0.999947389852308
+            },
+            "scaled equal mix": {
+              "sessions": 3016,
+              "total_return": 3.6427277744089226,
+              "annual_return": 0.13687265536212534,
+              "volatility": 0.10342897667939888,
+              "sharpe": 1.2923668225408855,
+              "worst_drop": -0.17288233867086833,
+              "turnover": 0.38805637216339767,
+              "total_cost": 0.0,
+              "invested": 0.5711151465637692
+            }
+          },
+          "difference": {
+            "mean": -0.0001523176290763403,
+            "low": -0.00027478556138824014,
+            "high": -3.5864503924062466e-05
+          }
+        },
+        "2014-2020": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1761,
+              "total_return": 0.8957896440607747,
+              "annual_return": 0.09585201857368864,
+              "volatility": 0.09482223504293205,
+              "sharpe": 1.013086767207537,
+              "worst_drop": -0.13939810352168647,
+              "turnover": 5.143019648921525,
+              "total_cost": 0.0,
+              "invested": 0.5940802491782265
+            },
+            "SPY": {
+              "sessions": 1761,
+              "total_return": 1.3337007766184423,
+              "annual_return": 0.12893113847782867,
+              "volatility": 0.17503501909424937,
+              "sharpe": 0.7810054290871307,
+              "worst_drop": -0.3371952965193751,
+              "turnover": 0.04898091474849258,
+              "total_cost": 0.0,
+              "invested": 0.9999999999996652
+            },
+            "equal mix": {
+              "sessions": 1761,
+              "total_return": 4.130830631846687,
+              "annual_return": 0.26365412620908946,
+              "volatility": 0.18937257774700492,
+              "sharpe": 1.3313753729862903,
+              "worst_drop": -0.290868681425426,
+              "turnover": 0.6072477187874636,
+              "total_cost": 0.0,
+              "invested": 0.9999558638038595
+            },
+            "scaled equal mix": {
+              "sessions": 1761,
+              "total_return": 1.6196889652505462,
+              "annual_return": 0.14776175728290664,
+              "volatility": 0.10722962352783605,
+              "sharpe": 1.3392930808018302,
+              "worst_drop": -0.17288233867086833,
+              "turnover": 0.3666457547683963,
+              "total_cost": 0.0,
+              "invested": 0.5711894012277637
+            }
+          },
+          "difference": {
+            "mean": -0.0001886854813046773,
+            "low": -0.00034678101315780677,
+            "high": -4.556664771462527e-05
+          }
+        },
+        "2021-2025": {
+          "portfolios": {
+            "strategy": {
+              "sessions": 1255,
+              "total_return": 0.5742141978965973,
+              "annual_return": 0.09539256284968678,
+              "volatility": 0.07829487868563513,
+              "sharpe": 1.2030292592923566,
+              "worst_drop": -0.0975990469621777,
+              "turnover": 4.941332128442216,
+              "total_cost": 0.0,
+              "invested": 0.5373355945499958
+            },
+            "SPY": {
+              "sessions": 1255,
+              "total_return": 0.9534092372363674,
+              "annual_return": 0.14390604535050588,
+              "volatility": 0.1711617212894075,
+              "sharpe": 0.8710529748069026,
+              "worst_drop": -0.24499770752970385,
+              "turnover": 0.0,
+              "total_cost": 0.0,
+              "invested": 0.9999999999998463
+            },
+            "equal mix": {
+              "sessions": 1255,
+              "total_return": 1.640461715824288,
+              "annual_return": 0.21526775525218977,
+              "volatility": 0.17166780645073168,
+              "sharpe": 1.2218304740602453,
+              "worst_drop": -0.24440715177141215,
+              "turnover": 0.688114174689491,
+              "total_cost": 0.0,
+              "invested": 0.9999354993115255
+            },
+            "scaled equal mix": {
+              "sessions": 1255,
+              "total_return": 0.7722438945971946,
+              "annual_return": 0.12176716690731548,
+              "volatility": 0.0978828687829424,
+              "sharpe": 1.2230463355427457,
+              "worst_drop": -0.14242426140211484,
+              "turnover": 0.40182662042794254,
+              "total_cost": 0.0,
+              "invested": 0.571010953365925
+            }
+          },
+          "difference": {
+            "mean": -0.0001012867224834308,
+            "low": -0.0003000308417195057,
+            "high": 9.366057907837426e-05
+          }
+        }
+      }
+    }
+  }
+}

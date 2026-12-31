@@ -54,14 +54,14 @@ export function formatChange(value: string | number | null | undefined): string 
 }
 
 /** Signed percentage from a percent value (1.5 means 1.5%). */
-export function formatPct(value: string | number | null | undefined, signed = true): string {
+export function formatPct(value: string | number | null | undefined, signed = true, digits = 2): string {
   const n = toNumber(value);
   if (n === null) return "—";
   return new Intl.NumberFormat(LOCALE, {
     style: "percent",
     signDisplay: signed ? "exceptZero" : "auto",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(n / 100);
 }
 
