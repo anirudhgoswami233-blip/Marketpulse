@@ -3,7 +3,8 @@
 A historical test of the technical rules in `app/signals/engine.py` (v1, unchanged) on the 30 large US stocks in
 `movers_universe`. It is educational and says nothing certain about future returns.
 
-**Status:** step 3 of 4. **The result on 2014-2025 is a FAIL.** The 2026 holdout is still locked.
+**Status:** finished for engine v1. **The result on 2014-2025 is a FAIL.** The 2026 holdout stays locked for
+engine v2.
 
 ## Pass rule
 
@@ -56,6 +57,31 @@ Average daily difference, strategy minus scaled equal mix:
 
 Every figure for every run and period is in `docs/backtest-results.json`. The 2026 holdout has not been run.
 
+### After the fact: matched invested share
+
+Added after the result was seen. It can't change the verdict, and the original figures above are kept.
+
+The scaled equal mix gets one fixed share for all of 2014-2025, so its average matches the strategy's over the whole
+period: 57.12% against 57.06%. The 0.07 points are drift between weekly rebalances. Within each part they differ,
+because the strategy's own share changed (59.4%, then 53.7%) while the mix stayed at 57.1%. That is how the benchmark
+was defined, not a bug, but it makes the two parts an uneven comparison. Re-sizing the mix so the averages match in
+each period gives:
+
+| Period | Both invested | Average daily difference | 95% range |
+|---|---|---|---|
+| 2014-2025 | 57.06% | -0.0189% | -0.0313% to -0.0072% |
+| 2014-2020 | 59.42% | -0.0250% | -0.0410% to -0.0105% |
+| 2021-2025 | 53.74% | -0.0109% | -0.0301% to +0.0079% |
+
+No conclusion changes. Figures: `docs/backtest-after-the-fact.json`, from `scripts/backtest_after_the_fact.py`.
+
+## The holdout stays locked for engine v2
+
+**Decided on 31 December 2026, after seeing the 2014-2025 result.** The plan was to report the 2026 holdout once for
+v1. We are not running it: v1 has already failed, and under the pass rule the holdout can't turn a fail into a pass.
+Running it would only use up the one period kept back. It stays locked for engine v2, which will be recorded as a new
+test. The section below still applies to v2.
+
 ## The holdout is not fully unseen
 
 2026 (1 January to 30 December) is held back for one final run. **Live 2026 signal
@@ -64,7 +90,7 @@ results were seen before this test was designed:** the Signals page showed, amon
 weaker evidence than data nobody had looked at.
 
 The 2026 prices are in separate files, and the only loader (`load_development`) never opens them. The unlock (one
-logged run, a second refused) is built in step 4. So far 2026 has been read only by the data check: dates, zero or
+logged run, a second refused) has not been built. So far 2026 has been read only by the data check: dates, zero or
 negative prices, highs below lows, and a count of moves above 25%. That count is 1, for NVDA. It isn't a missed
 stock split; its date, size and direction were not displayed.
 
@@ -163,9 +189,12 @@ All use the same dates, stock availability, costs, cash rate and simulator as th
 
 ## Known limits
 
-- **Hindsight in the stock list.** The 30 stocks are today's large companies, so all their past returns look too
+- **Only today's winners.** All 30 stocks are large, successful companies today, so all their past returns look too
   good. The equal mixes share this bias, which is why the pass rule uses one of them and not SPY.
-- **News is left out.** Free data doesn't reach back far enough, so the news rule is skipped. Live labels can differ.
+- **No collapses to avoid.** For the same reason, no stock in the test failed or was delisted. The test can't show
+  whether the signals help avoid stocks that collapse.
+- **News was left out.** Free data doesn't reach back far enough, so the news rule is skipped. This tests only the
+  technical rules, and live labels can differ.
 - Real fills can be worse than the open plus 0.10%.
 
 ## Code
