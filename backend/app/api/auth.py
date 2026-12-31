@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Request, Response, status
 
 from app.api.deps import ContainerDep, CurrentUser, SessionDep
 from app.core.config import Settings
 from app.core.errors import AppError, Unauthorized
+from app.core.security import TokenSigner
 from app.models import User
 from app.schemas.auth import LoginIn, RegisterIn, TokenOut, UserOut, UserUpdate
 from app.services import auth_service
@@ -11,6 +14,8 @@ from app.services.auth_service import IssuedSession
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 REFRESH_COOKIE = "mp_refresh"
+# Marks a browser that has signed in to one account before, so attacks from elsewhere can't lock it out.
+KNOWN_DEVICE_COOKIE = "mp_known_device"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 
 
@@ -25,6 +30,20 @@ def _set_refresh_cookie(response: Response, settings: Settings, issued: IssuedSe
         max_age=settings.refresh_token_ttl_days * 86400,
         httponly=True,
         secure=settings.cookie_secure,
+        samesite="lax",
+        path=REFRESH_COOKIE_PATH,
+    )
+
+
+def _set_known_device_cookie(response: Response, settings: Settings, signer: TokenSigner, user: User) -> None:
+    ttl = timedelta(days=settings.known_device_ttl_days)
+    response.set_cookie(
+        KNOWN_DEVICE_COOKIE,
+        signer.known_device_token(user.email, ttl),
+        max_age=int(ttl.total_seconds()),
+        httponly=True,
+        # Always Secure outside local development, where the site runs on plain HTTP.
+        secure=settings.cookie_secure or settings.env != "dev",
         samesite="lax",
         path=REFRESH_COOKIE_PATH,
     )
@@ -45,15 +64,19 @@ def _check_origin(request: Request, settings: Settings) -> None:
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 async def register(
-    body: RegisterIn, response: Response, container: ContainerDep, session: SessionDep
+    body: RegisterIn, request: Request, response: Response, container: ContainerDep, session: SessionDep
 ) -> TokenOut:
     settings = container.settings
+    await auth_service.limit_registration(
+        container.attempts, container.signer, settings, container.client_network.resolve(request)
+    )
     user = await auth_service.register(
         session, settings, body.email, body.password, body.display_name, body.timezone, body.birth_date
     )
     issued = await auth_service.issue_session(session, container.signer, settings, user)
     await session.commit()
     _set_refresh_cookie(response, settings, issued)
+    _set_known_device_cookie(response, settings, container.signer, user)
     return _token_out(issued)
 
 
@@ -62,13 +85,20 @@ async def login(
     body: LoginIn, request: Request, response: Response, container: ContainerDep, session: SessionDep
 ) -> TokenOut:
     settings = container.settings
-    client = request.client.host if request.client else "unknown"
     user = await auth_service.authenticate(
-        session, container.cache, settings, body.email, body.password, client
+        session,
+        container.attempts,
+        container.signer,
+        settings,
+        body.email,
+        body.password,
+        container.client_network.resolve(request),
+        request.cookies.get(KNOWN_DEVICE_COOKIE),
     )
     issued = await auth_service.issue_session(session, container.signer, settings, user)
     await session.commit()
     _set_refresh_cookie(response, settings, issued)
+    _set_known_device_cookie(response, settings, container.signer, user)
     return _token_out(issued)
 
 

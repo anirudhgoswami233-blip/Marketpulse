@@ -29,5 +29,6 @@ def configure_logging(level: str, secrets: Iterable[str]) -> None:
     root.handlers = [handler]
     root.setLevel(level)
     # httpx logs full request URLs at INFO, and FRED requires its key in the query string.
-    for noisy in ("httpx", "httpcore", "websockets"):
+    # aiosqlite logs query values, such as emails, at DEBUG.
+    for noisy in ("httpx", "httpcore", "websockets", "aiosqlite"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

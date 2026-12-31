@@ -83,8 +83,18 @@ class Settings(BaseSettings):
     refresh_reuse_grace_s: int = 30
     # Set true behind HTTPS in production so the refresh cookie is never sent over plain HTTP.
     cookie_secure: bool = False
+    # Shared with the Vercel frontend, which sends it along with the visitor's IP on sign-in and registration
+    # (core/client_network.py). Without it those requests' IPs can't be trusted.
+    proxy_shared_secret: SecretStr | None = None
+    # Failed sign-ins allowed within `login_lockout_s`: per account and network, per network, and per account
+    # from all networks together. A browser that signed in to the account before skips the last one.
     login_max_failures: int = 5
+    login_max_failures_per_ip: int = 30
+    login_max_failures_per_account: int = 20
     login_lockout_s: int = 15 * 60
+    known_device_ttl_days: int = 30
+    register_max_per_ip: int = 10
+    register_window_s: int = 3600
 
     # Paper trading
     paper_starting_cash: Decimal = Decimal("100000")
@@ -115,6 +125,10 @@ class Settings(BaseSettings):
             return True
         return bool(self.cors_origin_regex) and re.fullmatch(self.cors_origin_regex, origin) is not None
 
+    def proxy_secret_value(self) -> str:
+        # Stripped because a value pasted into a dashboard easily picks up a trailing newline.
+        return self.proxy_shared_secret.get_secret_value().strip() if self.proxy_shared_secret else ""
+
     def secret_values(self) -> list[str]:
         """Every configured secret, for log redaction."""
         secrets = [
@@ -126,7 +140,8 @@ class Settings(BaseSettings):
             self.cron_secret,
             self.smtp_password,
         ]
-        return [s.get_secret_value() for s in secrets if s and s.get_secret_value()]
+        values = [s.get_secret_value() for s in secrets if s] + [self.proxy_secret_value()]
+        return [value for value in values if value]
 
 
 @lru_cache

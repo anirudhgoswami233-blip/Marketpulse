@@ -18,6 +18,7 @@ from app.core.config import Settings
 logger = logging.getLogger(__name__)
 
 JWT_ALGORITHM = "HS256"
+KNOWN_DEVICE_TOKEN_TYPE = "known_device"  # noqa: S105 - a JWT claim value, not a secret
 ACCESS_TOKEN_TYPE = "access"  # noqa: S105 - a JWT claim value, not a secret
 
 _hasher = PasswordHasher()
@@ -74,6 +75,34 @@ class TokenSigner:
             return int(claims["sub"])
         except (TypeError, ValueError) as exc:
             raise InvalidToken("bad subject") from exc
+
+    def pseudonym(self, purpose: str, *parts: str) -> str:
+        """A keyed hash that stands in for personal data (emails, IPs) in cache keys and cookies."""
+        message = "\x00".join((purpose, *parts)).encode()
+        return hmac.new(self.secret.encode(), message, hashlib.sha256).hexdigest()
+
+    def known_device_token(self, email: str, ttl: timedelta, now: datetime | None = None) -> str:
+        """Proves this browser has signed in to this one account. It grants no access by itself."""
+        issued = now or datetime.now(UTC)
+        claims = {
+            "sub": self.pseudonym("known-device", email),
+            "type": KNOWN_DEVICE_TOKEN_TYPE,
+            "exp": int((issued + ttl).timestamp()),
+        }
+        return jwt.encode(claims, self.secret, algorithm=JWT_ALGORITHM)
+
+    def is_known_device(self, token: str | None, email: str) -> bool:
+        if not token:
+            return False
+        try:
+            claims = jwt.decode(
+                token, self.secret, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "sub"]}
+            )
+        except jwt.PyJWTError:
+            return False
+        return claims.get("type") == KNOWN_DEVICE_TOKEN_TYPE and hmac.compare_digest(
+            str(claims["sub"]), self.pseudonym("known-device", email)
+        )
 
     def unsubscribe_token(self, user_id: int) -> str:
         """A signed, non-expiring token for the unsubscribe link in emails. It can only turn one user's

@@ -12,7 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.cache import CacheBackend
+from app.core.attempts import AttemptLimit, AttemptLimiter
 from app.core.config import Settings
 from app.core.errors import AgeRestricted, Conflict, TooManyRequests, Unauthorized, ValidationFailed
 from app.core.security import (
@@ -86,6 +86,21 @@ def validate_timezone(timezone: str) -> None:
         raise ValidationFailed("Unknown timezone.", code="invalid_timezone") from exc
 
 
+async def limit_registration(
+    attempts: AttemptLimiter, signer: TokenSigner, settings: Settings, network: str | None
+) -> None:
+    """Every attempt counts, including failed ones: a failed sign-up can reveal that an account exists."""
+    if network is None:
+        return
+    limit = AttemptLimit(
+        f"mp:limit:register:ip:{signer.pseudonym('register-ip', network)}",
+        settings.register_max_per_ip,
+        settings.register_window_s,
+    )
+    if not await attempts.reserve([limit]):
+        raise TooManyRequests("Too many sign-ups from your network. Please try again in an hour.")
+
+
 async def register(
     session: AsyncSession,
     settings: Settings,
@@ -128,20 +143,54 @@ async def register(
 
 
 async def authenticate(
-    session: AsyncSession, cache: CacheBackend, settings: Settings, email: str, password: str, client: str
+    session: AsyncSession,
+    attempts: AttemptLimiter,
+    signer: TokenSigner,
+    settings: Settings,
+    email: str,
+    password: str,
+    network: str | None,
+    known_device_token: str | None = None,
 ) -> User:
+    """Check an email and password. Everything here must behave the same whether or not the account exists."""
     email = normalize_email(email)
-    lock_key = f"mp:login-failures:{email}:{client}"
-    failures = int(await cache.get(lock_key) or 0)
-    if failures >= settings.login_max_failures:
+    window = settings.login_lockout_s
+    account = AttemptLimit(
+        f"mp:limit:login:account:{signer.pseudonym('login-account', email)}",
+        settings.login_max_failures_per_account,
+        window,
+    )
+    limits: list[AttemptLimit] = []
+    pair: AttemptLimit | None = None
+    if network is not None:
+        pair = AttemptLimit(
+            f"mp:limit:login:pair:{signer.pseudonym('login-pair', email, network)}",
+            settings.login_max_failures,
+            window,
+        )
+        ip = AttemptLimit(
+            f"mp:limit:login:ip:{signer.pseudonym('login-ip', network)}",
+            settings.login_max_failures_per_ip,
+            window,
+        )
+        limits = [pair, ip]
+    # The account's owner can always get in from a browser they've used before, however many strangers fail.
+    if not signer.is_known_device(known_device_token, email):
+        limits.append(account)
+
+    if limits and not await attempts.reserve(limits):
         raise TooManyRequests("Too many failed sign-in attempts. Please wait a few minutes and try again.")
 
     user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if not verify_password(password, user.password_hash if user else None) or user is None:
-        await cache.set(lock_key, str(failures + 1), settings.login_lockout_s)
         raise Unauthorized("Incorrect email or password.", code="invalid_credentials")
 
-    await cache.delete(lock_key)
+    # A success isn't a failed attempt. It wipes only this network's own count: an attacker's failures from
+    # elsewhere still stand.
+    if limits:
+        await attempts.refund(limits)
+    if pair is not None:
+        await attempts.clear(pair)
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
     return user

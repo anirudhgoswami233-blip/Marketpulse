@@ -31,6 +31,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # The sign-in limits run as Lua scripts, so test them on a real Redis.
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -41,6 +51,8 @@ jobs:
       - run: ruff check .
       - run: mypy app scripts tests
       - run: pytest -q
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379/0
       # Tests use SQLite but production uses Postgres, so apply every migration to a real Postgres too.
       - name: alembic upgrade head (Postgres)
         env:

@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.attempts import MemoryAttemptLimiter
 from app.core.cache import Fetched
 from app.core.errors import Conflict, NotFound, ProviderUnavailable, ValidationFailed
 from app.models import Portfolio, Position, Symbol, Trade
@@ -276,7 +277,7 @@ async def test_refresh_race_within_grace_window_does_not_revoke_everything(
     now = datetime.now(UTC)
     async with session_factory() as session:
         user = await auth_service.authenticate(
-            session, FakeProvider().cache, SETTINGS, "alice@example.com", "password123", "test"
+            session, MemoryAttemptLimiter(), signer, SETTINGS, "alice@example.com", "password123", "test"
         )
         first = await auth_service.issue_session(session, signer, SETTINGS, user, now)
         second = await auth_service.rotate_session(session, signer, SETTINGS, first.refresh_token, now)

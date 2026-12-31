@@ -10,8 +10,8 @@ services:
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     # Free instances have no pre-deploy command, so migrations run right before the server starts. They're
-    # idempotent: an up-to-date database is a no-op. --proxy-headers makes the client IP (used by the login
-    # lockout) and https scheme come from Render's proxy. --workers 1 is deliberate: uvicorn otherwise takes its
+    # idempotent: an up-to-date database is a no-op. --proxy-headers makes the https scheme come from Render's
+    # proxy. The client IP it sets isn't trusted for anything: limits use PROXY_SHARED_SECRET instead. --workers 1 is deliberate: uvicorn otherwise takes its
     # worker count from WEB_CONCURRENCY, which Render sets on newer services, and every extra process would open
     # its own Finnhub WebSocket (one allowed per key) and run its own copy of the scheduled jobs.
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips="*"
@@ -34,6 +34,9 @@ services:
         generateValue: true
       - key: CRON_SECRET
         generateValue: true
+      # The same value as in Vercel (DEPLOY.md, step 4).
+      - key: PROXY_SHARED_SECRET
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
