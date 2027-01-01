@@ -29,6 +29,10 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
+  /** Every other device is signed out; this one continues with the new session the backend sends. */
+  changePassword: (current: string, next: string) => Promise<void>;
+  signOutEverywhere: () => Promise<void>;
+  deleteAccount: (password: string, confirmation: string) => Promise<void>;
   /** An API request with the access token attached, refreshing it once if it has expired. */
   authRequest: <T>(path: string, options?: RequestOptions) => Promise<T>;
   /** Replace the cached profile after the user edits it (e.g. brief settings). */
@@ -144,13 +148,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const authRequest = useCallback(
     async <T,>(path: string, options: RequestOptions = {}): Promise<T> => {
+      const sent = tokenRef.current;
       const send = (token: string | null) =>
         apiRequest<T>(path, {
           ...options,
           headers: { ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         });
       try {
-        return await send(tokenRef.current);
+        return await send(sent);
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
         let session: TokenResponse;
@@ -158,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           session = await refreshSession();
         } catch (refreshError) {
           refreshFailed(refreshError);
+          // The session ended elsewhere. Public pages such as the calendar still work without one.
+          if (sent && (options.method ?? "GET") === "GET") return send(null);
           throw error;
         }
         applySession(session);
@@ -167,11 +174,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession, refreshFailed],
   );
 
+  const changePassword = useCallback(
+    async (current: string, next: string) => {
+      const session = await authRequest<TokenResponse>("/api/v1/auth/password", {
+        method: "POST",
+        credentials: "include",
+        json: { current_password: current, new_password: next },
+      });
+      actedRef.current = true;
+      applySession(session);
+    },
+    [applySession, authRequest],
+  );
+
+  /** For requests that end the session. Unlike signing out, a failure here leaves the user signed in and told why. */
+  const endSession = useCallback(
+    async (path: string, json?: unknown) => {
+      await authRequest<void>(path, { method: "POST", credentials: "include", json });
+      actedRef.current = true;
+      applySession(null);
+      forgetSignedIn();
+    },
+    [applySession, authRequest],
+  );
+  const signOutEverywhere = useCallback(() => endSession("/api/v1/auth/sign-out-everywhere"), [endSession]);
+  const deleteAccount = useCallback(
+    (password: string, confirmation: string) => endSession("/api/v1/auth/delete-account", { password, confirmation }),
+    [endSession],
+  );
+
   const updateUser = useCallback((next: User) => setUser(next), []);
 
   const value = useMemo(
-    () => ({ status, user, login, register, logout, authRequest, updateUser }),
-    [status, user, login, register, logout, authRequest, updateUser],
+    () => ({
+      status,
+      user,
+      login,
+      register,
+      logout,
+      changePassword,
+      signOutEverywhere,
+      deleteAccount,
+      authRequest,
+      updateUser,
+    }),
+    [status, user, login, register, logout, changePassword, signOutEverywhere, deleteAccount, authRequest, updateUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

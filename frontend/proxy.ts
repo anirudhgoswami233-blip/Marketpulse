@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /*
- * Sign-in and registration are rate limited by the visitor's IP. The backend can't work that IP out itself:
- * it only sees Vercel, and anyone can call it directly with made-up headers. So for these two routes this proxy
+ * Sign-in, registration and the account pages' password checks are rate limited by the visitor's IP. The backend can't work that IP out itself:
+ * it only sees Vercel, and anyone can call it directly with made-up headers. So for these routes this proxy
  * sends the IP along with a secret that only Vercel and the backend know (backend/app/core/client_network.py).
  *
  * Every other /api/v1/* call uses the plain rewrite in next.config.ts and doesn't run this code.
@@ -11,7 +11,15 @@ import { NextResponse, type NextRequest } from "next/server";
 export const SECRET_HEADER = "x-marketpulse-proxy-secret";
 export const CLIENT_IP_HEADER = "x-marketpulse-client-ip";
 
-export const config = { matcher: ["/api/v1/auth/login", "/api/v1/auth/register"] };
+// Every route that checks a password. Next.js needs a literal list here.
+export const config = {
+  matcher: [
+    "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/auth/password",
+    "/api/v1/auth/delete-account",
+  ],
+};
 
 export function proxy(request: NextRequest): NextResponse {
   const headers = new Headers(request.headers);

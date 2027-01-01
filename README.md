@@ -75,6 +75,9 @@ and hit-rate at 1, 5 and 20 days — alongside the recent signals and their reas
 The saved result of testing the signal rules on 2014–2025 prices, and what the test can't tell you. See
 [Backtest](#backtest).
 
+### Account — `/account` *(sign-in)*
+Change your password, sign out on every device, download your data as JSON, or delete your account for good.
+
 **Also in the app:** an earnings & IPO calendar, named watchlists with live prices, symbol search, price
 alerts, and a light/dark theme that follows your OS then remembers your choice. Every data view has a loading
 skeleton, an empty state, an error state with retry, and a "data as of HH:MM" label when it's serving cached

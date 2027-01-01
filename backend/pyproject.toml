@@ -22,7 +22,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["respx.*", "apscheduler.*"]
+module = ["respx.*", "apscheduler.*", "asyncpg.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

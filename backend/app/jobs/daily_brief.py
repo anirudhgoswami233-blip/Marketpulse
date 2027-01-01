@@ -10,10 +10,12 @@ import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
+from sqlalchemy import update
+
 from app.container import Container
 from app.core.errors import AppError, ProviderError
 from app.core.ratelimit import background_priority
-from app.models import SignalRecord, User
+from app.models import Brief, SignalRecord, User
 from app.services import brief_service, markets_service, news_service, signal_service
 from app.services.brief_service import BriefSymbol, BriefWriter, LLMWriter, TemplateWriter
 from app.services.email_service import email_configured, send_email, unsubscribe_url
@@ -86,14 +88,20 @@ async def generate_for(container: Container, users: Sequence[User], now: datetim
         all_symbols = [s for entries in per_user.values() for s in entries]
         signals = await compute_signals(container, all_symbols, now)
         news = await collect_news(container, all_symbols, now)
-        for user in users:
+    for due in users:
+        # A session each, so one user's failure can't expire the symbols the others still need.
+        async with container.session_factory() as session:
             try:
+                # Signals can take minutes: read the user again, in case they changed settings or left.
+                user = await session.get(User, due.id)
+                if user is None:
+                    logger.info("Brief: user %s no longer exists; skipping", due.id)
+                    continue
                 brief = await brief_service.build_brief(
                     session, container.cache, writer, user, per_user[user.id], signals, now, news
                 )
             except Exception:
-                await session.rollback()
-                logger.exception("Brief generation failed for user %s", user.id)
+                logger.exception("Brief generation failed for user %s", due.id)
                 continue
             built += 1
             if user.brief_email_enabled and email_configured(container.settings):
@@ -105,7 +113,9 @@ async def generate_for(container: Container, users: Sequence[User], now: datetim
                     unsubscribe_url(container.settings, container.signer.unsubscribe_token(user.id)),
                 )
                 if sent:
-                    brief.emailed_at = datetime.now(UTC)
+                    await session.execute(
+                        update(Brief).where(Brief.id == brief.id).values(emailed_at=datetime.now(UTC))
+                    )
                     await session.commit()
     return built
 

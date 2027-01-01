@@ -26,6 +26,18 @@ _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("timing-equaliser-not-a-real-password")
 
 
+def new_session_key() -> str:
+    """Goes into a user's access tokens; changing the stored one ends every token issued before."""
+    return secrets.token_urlsafe(32)
+
+
+@dataclass(frozen=True)
+class AccessClaims:
+    user_id: int
+    # None in tokens issued before `users.session_key` existed.
+    session_key: str | None
+
+
 class InvalidToken(Exception):
     """The access token is missing, malformed, expired or signed with another key."""
 
@@ -50,19 +62,23 @@ class TokenSigner:
     secret: str
     access_ttl: timedelta
 
-    def create_access_token(self, user_id: int, now: datetime | None = None) -> tuple[str, datetime]:
+    def create_access_token(
+        self, user_id: int, session_key: str | None, now: datetime | None = None
+    ) -> tuple[str, datetime]:
         issued = now or datetime.now(UTC)
         expires = issued + self.access_ttl
-        claims = {
+        claims: dict[str, str | int] = {
             "sub": str(user_id),
             "type": ACCESS_TOKEN_TYPE,
             "iat": int(issued.timestamp()),
             "exp": int(expires.timestamp()),
             "jti": secrets.token_hex(8),
         }
+        if session_key is not None:
+            claims["key"] = session_key
         return jwt.encode(claims, self.secret, algorithm=JWT_ALGORITHM), expires
 
-    def decode_access_token(self, token: str) -> int:
+    def decode_access_token(self, token: str) -> AccessClaims:
         try:
             claims = jwt.decode(
                 token, self.secret, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "sub"]}
@@ -72,9 +88,13 @@ class TokenSigner:
         if claims.get("type") != ACCESS_TOKEN_TYPE:
             raise InvalidToken("wrong token type")
         try:
-            return int(claims["sub"])
+            user_id = int(claims["sub"])
         except (TypeError, ValueError) as exc:
             raise InvalidToken("bad subject") from exc
+        session_key = claims.get("key")
+        if session_key is not None and not isinstance(session_key, str):
+            raise InvalidToken("bad session key")
+        return AccessClaims(user_id, session_key)
 
     def pseudonym(self, purpose: str, *parts: str) -> str:
         """A keyed hash that stands in for personal data (emails, IPs) in cache keys and cookies."""

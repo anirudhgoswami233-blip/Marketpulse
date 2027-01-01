@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     known_device_ttl_days: int = 30
     register_max_per_ip: int = 10
     register_window_s: int = 3600
+    # "Download my data", per user.
+    export_max_per_user: int = 5
+    export_window_s: int = 3600
 
     # Paper trading
     paper_starting_cash: Decimal = Decimal("100000")

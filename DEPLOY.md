@@ -129,9 +129,9 @@ Searching "apple" on the deployed site should then find AAPL.
 
 ### The proxy secret
 
-Sign-in and registration are limited per IP. The backend only sees Vercel, so for those two routes
-[`frontend/proxy.ts`](frontend/proxy.ts) sends the visitor's IP together with a secret that only Vercel and Render
-know. Without the right secret, the backend ignores the IP.
+Sign-in, registration and the account page's password checks are limited per IP. The backend only sees Vercel, so
+for those routes [`frontend/proxy.ts`](frontend/proxy.ts) sends the visitor's IP together with a secret that only
+Vercel and Render know. Without the right secret, the backend ignores the IP.
 
 1. Generate a value: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Don't reuse another secret.
 2. **Vercel** → project → Settings → Environment Variables: add `PROXY_SHARED_SECRET` for *Production* and
@@ -172,7 +172,8 @@ In Render → `marketpulse-api` → **Environment**:
 Save. Render restarts the service with the new values. This list is used twice:
 
 - **CORS**, for the direct live-price stream.
-- **The auth endpoints' Origin check.** Refresh and sign-out refuse requests from any other site.
+- **The auth endpoints' Origin check.** Refresh, sign-out and the account page's actions refuse requests from any other
+  site.
 
 Preview deployments share the production backend and database, so only enable the regex if that's fine for
 you.
@@ -309,7 +310,9 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
   | Failed sign-ins, per IP | 30 in 15 minutes |
   | Failed sign-ins, per account from all IPs | 20 in 15 minutes |
   | Registration attempts, per IP | 10 an hour |
+  | Data downloads, per user | 5 an hour |
 
+  - Changing a password and deleting an account count towards the same three sign-in limits.
   - Each wait ends on time, even if attempts continue. A browser that signed in to the account in the last 30
     days skips the all-IPs limit, so strangers can't lock its owner out there.
   - The IP counts only if it arrives with `PROXY_SHARED_SECRET`. Direct calls to Render share one limit.
@@ -317,6 +320,13 @@ Other tuning variables (rate limits, limiter waits, watchlist caps) are listed w
     counts for itself.
   - Sign-in gives the same answer whether or not an account exists. Registration does say that an email is
     already taken, which is why it's limited. Passwords are argon2-hashed.
+
+- **Sessions** (`users.session_key`): each access token carries a copy of its user's random key, and every request
+  compares the two. Changing the password, signing out everywhere or deleting the account ends all earlier tokens at
+  once. Accounts from before this column have no key and accept tokens without one, so the upgrade signs nobody out.
+  The first change sets a key, and from then on a token without it is refused.
+- **Deleted accounts:** all of a user's rows go in one transaction. Copies stay in Neon's history and backups until
+  those expire, and restoring an older copy brings the account back, so delete it again after a restore.
 
 ## Logs and health checks
 

@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import and_, case, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import CacheBackend
@@ -128,10 +129,11 @@ async def snapshot_equity(session: AsyncSession, now: datetime | None = None) ->
     realized = {pid: Decimal(total) for pid, total in realized_rows if total is not None}
 
     insert = dialect_insert(session)
+    recorded = 0
     for p in portfolios:
         inv = q(invested[p.id])
         equity = q(p.cash + inv)
-        await session.execute(
+        statement = (
             insert(PortfolioSnapshot)
             .values(
                 portfolio_id=p.id,
@@ -153,8 +155,16 @@ async def snapshot_equity(session: AsyncSession, now: datetime | None = None) ->
                 },
             )
         )
+        try:
+            async with session.begin_nested():
+                await session.execute(statement)
+        except IntegrityError:
+            # The account was deleted a moment ago. Everyone else still gets a snapshot.
+            logger.info("Equity snapshot: skipped a portfolio that was just deleted")
+            continue
+        recorded += 1
     await session.commit()
-    return len(portfolios)
+    return recorded
 
 
 async def get_history(

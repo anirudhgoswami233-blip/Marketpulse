@@ -5,7 +5,7 @@ import { CalendarView, shiftDate } from "@/components/calendar/CalendarView";
 import { ForexView, convertAmount, formatRate } from "@/components/forex/ForexView";
 import { StockActions } from "@/components/stock/StockActions";
 import type { EarningsWeek, ForexBoard, SymbolInfo } from "@/types/api";
-import { SESSION, json, mockApi, renderWithAuth } from "./helpers";
+import { SESSION, authHeader, json, mockApi, renderWithAuth } from "./helpers";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -191,6 +191,22 @@ describe("CalendarView", () => {
     expect(await screen.findByText(/to filter by your watchlists/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Next week" }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("week=2026-10-28"))).toBe(true));
+  });
+
+  it("carries on signed out, without an error, when the session was ended elsewhere", async () => {
+    let refreshes = 0;
+    mockApi({
+      "POST /api/v1/auth/refresh": () => {
+        refreshes += 1;
+        return refreshes === 1 ? json(SESSION) : json({ detail: "ended", code: "invalid_refresh" }, 401);
+      },
+      "GET /api/v1/calendar/earnings": (init) =>
+        authHeader(init) ? json({ detail: "expired", code: "token_expired" }, 401) : json(WEEK),
+    });
+    renderWithAuth(<CalendarView initialTab="earnings" initialWeek="2026-10-21" />);
+    expect(await screen.findByText("APPLE INC")).toBeTruthy();
+    expect(screen.getByText(/to filter by your watchlists/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the IPO tab with an empty state", async () => {

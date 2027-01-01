@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from app.api.deps import ContainerDep, OptionalUserId, SessionDep
+from app.api.deps import ContainerDep, OptionalUser, SessionDep
 from app.core.errors import Unauthorized
 from app.jobs import forex_snapshot
 from app.providers.base import EarningsSession
@@ -79,17 +79,17 @@ class IpoWeek(BaseModel):
 async def earnings(
     container: ContainerDep,
     session: SessionDep,
-    user_id: OptionalUserId,
+    user: OptionalUser,
     week: Annotated[date | None, Query(description="Any date in the week (Mon-Sun)")] = None,
     watchlist_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=2000)] = 500,
 ) -> EarningsWeek:
-    if watchlist_only and user_id is None:
+    if watchlist_only and user is None:
         raise Unauthorized("Sign in to filter by your watchlists.", code="not_authenticated")
     day = week or datetime.now(UTC).date()
     start, end = calendar_service.week_bounds(day)
     fetched = await calendar_service.earnings_week(container.providers.calendars, day)
-    mine = await calendar_service.watchlist_symbols(session, user_id) if user_id else set()
+    mine = await calendar_service.watchlist_symbols(session, user.id) if user else set()
     events = [e for e in fetched.data if not watchlist_only or e.symbol in mine]
     # Watchlist names first within each day, then alphabetically.
     events.sort(key=lambda e: (e.date, e.symbol not in mine, e.symbol))
