@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthForm, safeNext } from "@/components/auth/AuthForm";
 import { RequireAuth } from "@/components/auth/RequireAuth";
@@ -7,11 +7,16 @@ import { refreshSession, useAuth } from "@/lib/auth";
 import { SESSION, authHeader, json, mockApi, renderWithAuth } from "./helpers";
 
 const push = vi.fn();
+const search = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
   usePathname: () => "/portfolio",
-  useSearchParams: () => new URLSearchParams("next=/watchlists"),
+  useSearchParams: () => new URLSearchParams(search.value),
 }));
+
+beforeEach(() => {
+  search.value = "next=/watchlists";
+});
 
 function Probe() {
   const { status, user, authRequest } = useAuth();
@@ -179,6 +184,122 @@ describe("AuthForm", () => {
     expect(safeNext("//evil.example")).toBe("/portfolio");
     expect(safeNext("https://evil.example")).toBe("/portfolio");
     expect(safeNext(null)).toBe("/portfolio");
+  });
+
+  describe("?next= destinations", () => {
+    /** What the form sees: the browser has already decoded the query string once. */
+    const fromQuery = (encoded: string) => safeNext(new URLSearchParams(`next=${encoded}`).get("next"));
+
+    const OFF_SITE: [string, string][] = [
+      ["two slashes", "//evil.example"],
+      ["a slash and a backslash", "/\\evil.example"],
+      ["two backslashes", "\\\\evil.example"],
+      ["a tab between the slashes", "/\t/evil.example"],
+      ["a newline between the slashes", "/\n/evil.example"],
+      ["a carriage return between the slashes", "/\r/evil.example"],
+      ["a tab before a backslash", "/\t\\evil.example"],
+      ["dot segments before two slashes", "/..//evil.example"],
+      ["an absolute https link", "https://evil.example"],
+      ["an absolute link in capitals", "HTTPS://evil.example/portfolio"],
+      ["a javascript: link", "javascript:alert(1)"],
+      ["a javascript: link with a leading space", " javascript:alert(1)"],
+      ["a javascript: link split by a tab", "java\tscript:alert(1)"],
+      ["a data: link", "data:text/html,hi"],
+      ["our own host as a prefix", "//localhost:3000.evil.example"],
+    ];
+
+    it.each(OFF_SITE)("refuses %s", (_name, raw) => {
+      expect(safeNext(raw)).toBe("/portfolio");
+      expect(fromQuery(encodeURIComponent(raw))).toBe("/portfolio");
+      expect(fromQuery(encodeURIComponent(encodeURIComponent(raw)))).toBe("/portfolio");
+    });
+
+    it.each(["/%2Fevil.example", "/%2f%2fevil.example", "/%5Cevil.example", "/%09/evil.example", "/%0A/evil.example"])(
+      "refuses the encoded form %s",
+      (raw) => {
+        expect(safeNext(raw)).toBe("/portfolio");
+        expect(fromQuery(raw)).toBe("/portfolio");
+      },
+    );
+
+    it.each([
+      "/login",
+      "/login?next=/brief",
+      "/login/",
+      "/LOGIN",
+      "/%6Cogin",
+      "/brief/../login",
+      "/register",
+      "/register#top",
+      "/api",
+      "/api/v1/auth/logout",
+    ])("refuses %s, which isn't a page to land on", (raw) => {
+      expect(safeNext(raw)).toBe("/portfolio");
+    });
+
+    it.each(["", "watchlists", "?tab=news", "/100%", "/%E0%A4%A"])("falls back for %j", (raw) => {
+      expect(safeNext(raw)).toBe("/portfolio");
+    });
+
+    it.each([
+      "/",
+      "/calendar",
+      "/compare?symbols=AAPL,MSFT&range=1y",
+      "/search?q=a%26b%20c",
+      "/stock/AAPL?tab=news#latest",
+      "/stock/OANDA%3AEUR_USD",
+      "/search?q=https://example.com//x",
+      "/loginhelp",
+      "/apiary",
+    ])("keeps %s unchanged", (raw) => {
+      expect(safeNext(raw)).toBe(raw);
+      expect(fromQuery(encodeURIComponent(raw))).toBe(raw);
+    });
+
+    const signIn = async () => {
+      mockApi({
+        "POST /api/v1/auth/refresh": json({ code: "not_authenticated" }, 401),
+        "POST /api/v1/auth/login": json(SESSION),
+      });
+      push.mockClear();
+      renderWithAuth(<AuthForm mode="login" />);
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: "alice@example.com" } });
+      fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-enough-1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    };
+
+    it.each(OFF_SITE)("signing in with %s goes to the default page", async (_name, raw) => {
+      search.value = `next=${encodeURIComponent(raw)}`;
+      await signIn();
+      expect(push).toHaveBeenCalledWith("/portfolio");
+    });
+
+    it("signing in keeps a normal path with its query string", async () => {
+      search.value = `next=${encodeURIComponent("/compare?symbols=AAPL,MSFT")}`;
+      await signIn();
+      expect(push).toHaveBeenCalledWith("/compare?symbols=AAPL,MSFT");
+    });
+
+    it.each([
+      ["login", "Create an account", "/register"],
+      ["register", "Sign in", "/login"],
+    ] as const)("the link from the %s page carries only a safe next", (mode, name, target) => {
+      const href = (query: string) => {
+        search.value = query;
+        mockApi({ "POST /api/v1/auth/refresh": json({ code: "not_authenticated" }, 401) });
+        const view = renderWithAuth(<AuthForm mode={mode} />);
+        const value = screen.getByRole("link", { name }).getAttribute("href");
+        view.unmount();
+        return value;
+      };
+      for (const [, raw] of OFF_SITE) {
+        expect(href(`next=${encodeURIComponent(raw)}`)).toBe(`${target}?next=%2Fportfolio`);
+      }
+      const path = "/compare?symbols=AAPL,MSFT";
+      expect(href(`next=${encodeURIComponent(path)}`)).toBe(`${target}?next=${encodeURIComponent(path)}`);
+      expect(href("")).toBe(target);
+    });
   });
 });
 
