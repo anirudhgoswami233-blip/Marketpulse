@@ -1,16 +1,15 @@
 import Link from "next/link";
-
-const className = "text-[15px] font-semibold tracking-tight text-primary";
+import type { ReactNode } from "react";
 
 /** Goes to the landing page, or to the markets page for signed-in visitors. CSS shows one of the two (lib/signedIn.ts). */
-export function Logo() {
+export function Logo({ className, children = "MarketPulse" }: { className: string; children?: ReactNode }) {
   return (
     <>
       <Link href="/" className={`when-signed-out ${className}`}>
-        MarketPulse
+        {children}
       </Link>
       <Link href="/markets" className={`when-signed-in ${className}`}>
-        MarketPulse
+        {children}
       </Link>
     </>
   );

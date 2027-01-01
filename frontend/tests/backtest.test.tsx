@@ -4,9 +4,9 @@ import path from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import BacktestPage from "@/app/backtest/page";
-import BriefPage from "@/app/brief/page";
-import SignalsPage from "@/app/signals/page";
+import BacktestPage from "@/app/(site)/backtest/page";
+import BriefPage from "@/app/(site)/brief/page";
+import SignalsPage from "@/app/(site)/signals/page";
 import copy from "@/lib/backtest-results.json";
 import { json, mockApi, renderWithAuth } from "./helpers";
 

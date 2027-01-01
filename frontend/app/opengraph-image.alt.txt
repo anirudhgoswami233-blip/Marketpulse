@@ -1,1 +1,1 @@
-MarketPulse: follow global markets and see why a signal fired. Shown with the markets page in dark mode.
+MarketPulse: every signal shows its work. Shown above a screenshot of the markets page.

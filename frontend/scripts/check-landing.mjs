@@ -31,7 +31,7 @@ try {
   });
   const took = Date.now() - started;
   assert(response.status === 200, `/ answered ${response.status}.`);
-  for (const text of ["Follow global markets", "Explore the markets", "Create an account", "They failed."]) {
+  for (const text of ["Every signal", "Explore the markets", "Create an account", "They failed"]) {
     assert(html.includes(text), `/ arrived without "${text}" in its HTML.`);
   }
   assert(asked.length === 0, `Loading / asked the backend for ${asked.join(", ")}.`);

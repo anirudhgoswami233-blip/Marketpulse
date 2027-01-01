@@ -21,7 +21,7 @@ caching public pages so visitors rarely wait on the backend.
 
 ### Landing page — `/`
 ![Landing page](docs/screenshots/landing.jpg)
-What the app does, how our own backtest went, and a way in. It's static, so it opens at once even while the backend
+What the app does, how our own backtest went, and a way in. Always dark, with its own look. It's static, so it opens at once even while the backend
 sleeps.
 
 ### Markets overview — `/markets`

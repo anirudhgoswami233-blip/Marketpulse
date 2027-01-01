@@ -153,16 +153,24 @@ Update this section if commands change.
   — while max drawdown shows from the first decline. The UI's Risk card shows a "fills in as history builds"
   caveat while vol/Sharpe/beta are null.
 
-- **Landing page** (`frontend/app/page.tsx`; the markets overview is `/markets`): fully static. Never fetch data or wait
+- **Landing page** (`frontend/app/page.tsx`, `components/landing/`; the markets overview is `/markets`): fully static. Never fetch data or wait
   for the session there, because it must open while Render sleeps. Signed-in and signed-out versions of the buttons and
   logo are both in the HTML; CSS shows one through `data-signed-in` on `<html>` (`.when-signed-in` / `.when-signed-out`),
   set before paint from a localStorage note (`lib/signedIn.ts`: no token or user data, grants nothing, cleared on
   sign-out and when the backend says the session ended). Screenshots in `components/landing/` are real ones of the live
-  `/markets`, signed out; update the date in `Screenshot.tsx` when retaking them. CSS modules don't work in this
-  project (the Tailwind Turbopack rule turns them into plain CSS), so use plain CSS files.
+  `/markets`, signed out, in dark mode; update the date in `Screenshot.tsx` when retaking them. The PANW signal in
+  `SignalExample.tsx` is a fixed, dated copy of a stored one; never fetch it.
+- **Landing page look:** it's the one exception to the visual system below. It may use large type, glow, blur and motion,
+  and it's always dark without touching the visitor's saved theme. All of its styles live in
+  `components/landing/landing.css`: every rule starts from `.landing`, every class is `lp-*`, and no other page may use
+  them. Motion is CSS plus `Motion.tsx` (no animation library). The HTML must be complete and visible on its own: only
+  `Motion.tsx` may hide something, only while it's below the screen, and never with "reduce motion" on.
+- **Headers:** every page except `/` sits in `frontend/app/(site)/` and gets `SiteShell` (header, search, footer) from its
+  layout. `app/not-found.tsx` adds the shell itself. CSS modules don't work in this project (the Tailwind Turbopack rule
+  turns them into plain CSS), so use plain CSS files.
 - **After sign-in**, `AuthForm` goes to `safeNext(next)`, by default `/markets`; signed-in visitors to `/login` or
   `/register` are sent there too. Never navigate to a `next` value that hasn't been through `safeNext`.
-- **Backtest page** (`frontend/app/backtest/page.tsx`): static, built from `frontend/lib/backtest-results.json`, an exact
+- **Backtest page** (`frontend/app/(site)/backtest/page.tsx`): static, built from `frontend/lib/backtest-results.json`, an exact
   copy of `docs/backtest-results.json` (a test compares them). The app never runs a backtest. `BacktestNotice` on
   /signals and /brief describes engine v1; review its text when `ENGINE_VERSION` changes.
 
@@ -174,7 +182,7 @@ Update this section if commands change.
 - Times: store UTC, convert to user/exchange timezone only for display. Market hours use the exchange's own timezone.
 - **Exchange holidays:** `app/data/holidays.json` (closures and early closes, with the official source per exchange) covers through 2027; the backend warns at startup in the last 30 days. Beyond it, only weekends are known and the UI says "regular hours". Korea's 2027 list is provisional until KRX publishes its own.
 - Every data-driven UI shows: loading skeleton, empty state, error state, and "data as of HH:MM" when cached.
-- **Visual system:** all colors, radii and type sizes are tokens in `frontend/app/globals.css` (each color written once as
+- **Visual system** (every page except the landing page): all colors, radii and type sizes are tokens in `frontend/app/globals.css` (each color written once as
   `light-dark(light, dark)`; the default Tailwind palette, shadows and large radii are switched off). Flat surfaces with
   1px borders, 4–6px radius, no gradients/shadows/blur. Use the shared classes (`.btn`, `.input`, `.tab`, `.badge`,
   `.data-table` + `.num`, `.section-label`) and `Card`/`PageHeader` instead of new one-off styles. Numbers are
