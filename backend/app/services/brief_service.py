@@ -217,6 +217,11 @@ class LLMWriter:
         return WrittenBrief(_ensure_disclaimer(text), "llm")
 
 
+def task_name(user_id: int) -> str:
+    """The background task behind "build my brief now"."""
+    return f"brief-{user_id}"
+
+
 async def build_brief(
     session: AsyncSession,
     cache: CacheBackend,

@@ -1,3 +1,4 @@
+import hmac
 from collections.abc import AsyncIterator
 from typing import Annotated
 
@@ -39,38 +40,36 @@ SymbolDep = Annotated[Symbol, Depends(get_symbol)]
 _bearer = HTTPBearer(auto_error=False)
 
 
-async def get_current_user(
+async def get_optional_user(
     container: ContainerDep,
     session: SessionDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> User:
+) -> User | None:
+    """The only place an access token is accepted: its user must exist and still have the same key."""
     if credentials is None:
-        raise Unauthorized("Please sign in to continue.", code="not_authenticated")
+        return None
     try:
-        user_id = container.signer.decode_access_token(credentials.credentials)
+        claims = container.signer.decode_access_token(credentials.credentials)
     except InvalidToken as exc:
         # The frontend refreshes on this code and retries once.
         raise Unauthorized("Your session has expired.", code="token_expired") from exc
-    user = await session.get(User, user_id)
+    user = await session.get(User, claims.user_id)
+    if user is None:
+        raise Unauthorized("Please sign in to continue.", code="not_authenticated")
+    # A token without a key only matches a user who has never had one.
+    if not hmac.compare_digest(claims.session_key or "", user.session_key or ""):
+        raise Unauthorized("Your session has expired.", code="token_expired")
+    return user
+
+
+# The signed-in user when a token is sent, else None (for pages that work either way). A bad token is refused.
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
+async def get_current_user(user: OptionalUser) -> User:
     if user is None:
         raise Unauthorized("Please sign in to continue.", code="not_authenticated")
     return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
-
-
-async def get_optional_user_id(
-    container: ContainerDep,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> int | None:
-    if credentials is None:
-        return None
-    try:
-        return container.signer.decode_access_token(credentials.credentials)
-    except InvalidToken as exc:
-        raise Unauthorized("Your session has expired.", code="token_expired") from exc
-
-
-# Signed-in user's id when a valid token is sent, else None (for pages that work either way).
-OptionalUserId = Annotated[int | None, Depends(get_optional_user_id)]

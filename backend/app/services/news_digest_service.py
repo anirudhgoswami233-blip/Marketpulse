@@ -42,6 +42,14 @@ def _key(user_id: int) -> str:
     return f"mp:wl-news:{user_id}"
 
 
+def task_name(user_id: int) -> str:
+    return f"news-digest:{user_id}"
+
+
+async def delete_digest(cache: CacheBackend, user_id: int) -> None:
+    await cache.delete(_key(user_id))
+
+
 async def load_digest(cache: CacheBackend, user_id: int) -> DigestSnapshot:
     raw = await cache.get(_key(user_id))
     if raw is None:

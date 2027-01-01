@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.errors import NotFound, ValidationFailed
 from app.models import Alert, AlertEvent, SignalRecord, Symbol
@@ -183,13 +185,19 @@ async def evaluate(
                 created_at=now,
                 emailed=False,
             )
-            session.add(event)
-            await session.flush()  # populate event.id for the returned FiredAlert
-            alert.armed = False
-            alert.last_fired_at = now
+            try:
+                async with session.begin_nested():  # also populates event.id for the returned FiredAlert
+                    session.add(event)
+                    alert.armed = False
+                    alert.last_fired_at = now
+            except (IntegrityError, StaleDataError):
+                # The user deleted the alert or their account a moment ago. Everyone else's must still fire.
+                logger.info("Alerts: skipped one that was just deleted")
+                continue
             fired.append(FiredAlert(event.id, alert.user_id, symbol.display_symbol, message))
         elif not met and not alert.armed:
-            alert.armed = True
+            # A plain UPDATE, so an alert deleted a moment ago matches nothing instead of failing the run.
+            await session.execute(update(Alert).where(Alert.id == alert.id).values(armed=True))
     await session.commit()
     return fired
 

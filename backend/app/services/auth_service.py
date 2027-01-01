@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,7 @@ from app.core.security import (
     hash_refresh_token,
     needs_rehash,
     new_refresh_token,
+    new_session_key,
     verify_password,
 )
 from app.models import Portfolio, RefreshToken, User, Watchlist
@@ -51,12 +52,16 @@ def normalize_email(email: str) -> str:
 def validate_registration(email: str, password: str, timezone: str) -> None:
     if not _EMAIL.match(email) or len(email) > 254:
         raise ValidationFailed("Please enter a valid email address.", code="invalid_email")
+    validate_password(password)
+    validate_timezone(timezone)
+
+
+def validate_password(password: str) -> None:
     if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
         raise ValidationFailed(
             f"Passwords must be {MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} characters.",
             code="invalid_password",
         )
-    validate_timezone(timezone)
 
 
 MAX_PLAUSIBLE_AGE = 120
@@ -191,16 +196,40 @@ async def authenticate(
         await attempts.refund(limits)
     if pair is not None:
         await attempts.clear(pair)
+    # The password may have been changed, or the account deleted, since it was read above.
+    checked = user.password_hash
+    user = await lock_user(session, user.id)
+    if user is None or user.password_hash != checked:
+        raise Unauthorized("Incorrect email or password.", code="invalid_credentials")
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
     return user
+
+
+async def lock_user(session: AsyncSession, user_id: int) -> User | None:
+    """Re-read the user and hold the row until the transaction ends.
+
+    Everything that starts or ends sessions takes this lock first. Otherwise a refresh running next to a
+    password change or a deletion could add a session just after the others were ended.
+    """
+    if session.get_bind().dialect.name == "sqlite":
+        # SQLite ignores FOR UPDATE, but any write takes its one write lock, even one that changes nothing.
+        await session.execute(update(User).where(User.id == user_id).values(email=User.email))
+    return (
+        await session.execute(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
 
 
 async def issue_session(
     session: AsyncSession, signer: TokenSigner, settings: Settings, user: User, now: datetime | None = None
 ) -> IssuedSession:
     now = now or datetime.now(UTC)
-    access_token, access_expires = signer.create_access_token(user.id, now)
+    access_token, access_expires = signer.create_access_token(user.id, user.session_key, now)
     refresh_token = new_refresh_token()
     refresh_expires = now + timedelta(days=settings.refresh_token_ttl_days)
     session.add(
@@ -224,12 +253,11 @@ async def rotate_session(
 ) -> IssuedSession:
     """Exchange a refresh token for a new session. Presenting an already-used token revokes every session."""
     now = now or datetime.now(UTC)
-    stored = (
-        await session.execute(
-            select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
-        )
-    ).scalar_one_or_none()
-    if stored is None:
+    token_hash = hash_refresh_token(refresh_token)
+    user_id = await session.scalar(select(RefreshToken.user_id).where(RefreshToken.token_hash == token_hash))
+    user = await lock_user(session, user_id) if user_id is not None else None
+    stored = await session.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    if stored is None or user is None:
         raise Unauthorized("Your session has ended. Please sign in again.", code="invalid_refresh")
     if stored.revoked_at is not None:
         if now - _aware(stored.revoked_at) <= timedelta(seconds=settings.refresh_reuse_grace_s):
@@ -244,9 +272,6 @@ async def rotate_session(
         raise Unauthorized("Your session has expired. Please sign in again.", code="invalid_refresh")
 
     stored.revoked_at = now
-    user = await session.get(User, stored.user_id)
-    if user is None:
-        raise Unauthorized("Your session has ended. Please sign in again.", code="invalid_refresh")
     return await issue_session(session, signer, settings, user, now)
 
 
@@ -266,6 +291,17 @@ async def revoke_all(session: AsyncSession, user_id: int, now: datetime | None =
         .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=now or datetime.now(UTC))
     )
+
+
+async def end_all_sessions(session: AsyncSession, user: User) -> None:
+    """Sign the user out everywhere, at once. `user` must be locked (`lock_user`).
+
+    The refresh tokens are deleted, not marked as revoked: a revoked token that comes back counts as stolen
+    and ends every session, so another device waking up would sign this one out too.
+    """
+    await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    user.session_key = new_session_key()
+    await session.flush()
 
 
 def _aware(value: datetime) -> datetime:

@@ -103,10 +103,6 @@ async def watchlist_insights(
     ]
 
 
-def _digest_task_name(user_id: int) -> str:
-    return f"news-digest:{user_id}"
-
-
 async def _run_digest(container: Container, user_id: int) -> None:
     now = datetime.now(UTC)
     async with container.session_factory() as session:
@@ -119,7 +115,7 @@ async def watchlist_news(user: CurrentUser, session: SessionDep, container: Cont
     """The 'what matters' digest. First visit (or the first after the snapshot goes stale) starts a bounded
     background refresh; the panel shows what's ready and fills in."""
     now = datetime.now(UTC)
-    name = _digest_task_name(user.id)
+    name = news_digest_service.task_name(user.id)
     refreshing = container.is_running(name)
     if (
         container.settings.enable_background_jobs

@@ -3,6 +3,7 @@ from datetime import UTC, datetime, time
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Time
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.security import new_session_key
 from app.db import Base
 
 
@@ -24,6 +25,9 @@ class User(Base):
     brief_email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     alert_email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     base_currency: Mapped[str] = mapped_column(String(8), default="USD")
+    # Copied into every access token and compared on each request, so changing it signs the user out of every
+    # device at once. Null only for accounts from before this column that have never had it changed.
+    session_key: Mapped[str | None] = mapped_column(String(64), default=new_session_key)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

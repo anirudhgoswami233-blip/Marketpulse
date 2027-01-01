@@ -57,6 +57,10 @@ class Unauthorized(AppError):
     status, code = 401, "unauthorized"
 
 
+class Forbidden(AppError):
+    status, code = 403, "forbidden"
+
+
 class TooManyRequests(AppError):
     status, code = 429, "too_many_requests"
 

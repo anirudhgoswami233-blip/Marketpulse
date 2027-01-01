@@ -4,6 +4,7 @@ import jwt
 import pytest
 
 from app.core.security import (
+    AccessClaims,
     InvalidToken,
     TokenSigner,
     build_signer,
@@ -27,20 +28,20 @@ def test_password_hash_roundtrip() -> None:
 
 
 def test_access_token_roundtrip() -> None:
-    token, expires = SIGNER.create_access_token(42)
-    assert SIGNER.decode_access_token(token) == 42
+    token, expires = SIGNER.create_access_token(42, "key-1")
+    assert SIGNER.decode_access_token(token) == AccessClaims(42, "key-1")
     assert expires > datetime.now(UTC)
 
 
 def test_expired_token_is_rejected() -> None:
-    token, _ = SIGNER.create_access_token(1, now=datetime.now(UTC) - timedelta(hours=1))
+    token, _ = SIGNER.create_access_token(1, None, now=datetime.now(UTC) - timedelta(hours=1))
     with pytest.raises(InvalidToken):
         SIGNER.decode_access_token(token)
 
 
 def test_token_signed_with_another_key_is_rejected() -> None:
     other = TokenSigner(secret="another-secret-that-is-long-enough-9876543", access_ttl=timedelta(minutes=15))
-    token, _ = other.create_access_token(1)
+    token, _ = other.create_access_token(1, None)
     with pytest.raises(InvalidToken):
         SIGNER.decode_access_token(token)
 

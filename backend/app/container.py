@@ -80,6 +80,13 @@ class Container:
         self.background_tasks.add(task)
         task.add_done_callback(self.background_tasks.discard)
 
+    async def cancel(self, *names: str) -> None:
+        """Stop background tasks by name and wait until they have."""
+        tasks = [t for t in self.background_tasks if t.get_name() in names]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
     async def close(self) -> None:
         for task in list(self.background_tasks):
             task.cancel()

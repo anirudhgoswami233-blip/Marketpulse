@@ -31,9 +31,15 @@ export function AuthNav() {
   }
   return (
     <div className="flex items-center gap-2 text-[13px]">
-      <span className="hidden max-w-32 truncate text-secondary sm:inline" title={user?.email}>
-        {user?.display_name}
-      </span>
+      <Link
+        href="/account"
+        title={user?.email}
+        aria-label={`Account settings for ${user?.display_name}`}
+        className="max-w-32 truncate text-secondary hover:text-primary"
+      >
+        <span className="hidden sm:inline">{user?.display_name}</span>
+        <span className="sm:hidden">Account</span>
+      </Link>
       <button
         type="button"
         onClick={async () => {

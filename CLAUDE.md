@@ -52,7 +52,7 @@ cd frontend && npm install
 cd frontend && npm run dev
 cd frontend && npm run lint && npm run typecheck && npm test
 cd frontend && npm run build   # also enforces Cache Components rules (uncached data must sit in <Suspense>)
-cd frontend && npm run check:proxy   # after a build: proves Next.js runs proxy.ts on sign-in and registration
+cd frontend && npm run check:proxy   # after a build: proves Next.js runs proxy.ts on every route that checks a password
 cd frontend && npm run check:landing # after a build: proves / loads while the backend doesn't answer
 # services (optional in dev: leave REDIS_URL empty for the in-memory cache/limiter, SQLite is the default DB;
 # Redis is required outside dev so all processes share one rate limiter). Compose file: docker-compose.yml
@@ -117,6 +117,15 @@ Update this section if commands change.
   beside the subscribe button; a registered DMCA agent).
 - Never log, print, commit, or return an API key in a response. Never put keys in frontend code or `NEXT_PUBLIC_*` vars.
 - **Auth model:** 15-min JWT access token kept in memory only (never localStorage); rotating opaque refresh token in an httpOnly SameSite=Lax cookie scoped to `/api/v1/auth`, stored hashed. Reuse of a rotated token >30s after rotation revokes all the user's sessions. Protected routes use the `CurrentUser` dependency; every watchlist/portfolio query is scoped to the owner (other users' resources return 404).
+- **Account page** (`/account`, `services/account_service.py`): access tokens are accepted only in `deps.get_optional_user`
+  (and `CurrentUser`, built on it), which loads the user and compares the token's `key` with `users.session_key`. Never
+  decode a token elsewhere. NULL means an account from before the column whose key has never changed; only then is a token
+  without a key valid. Ending sessions goes through `auth_service.end_all_sessions` on a user locked with `lock_user`; it
+  deletes the refresh tokens, because a *revoked* one that comes back counts as stolen and ends every session. Routes that
+  check a password use `auth_service.authenticate` (shared limits), answer 403 when it's wrong (the frontend refreshes and
+  resends on 401), and must be in `proxy.ts`'s matcher. Deleting a user relies on `ON DELETE CASCADE`: every new table with
+  user data needs a cascading path to `users`, a field in the data download, and a row in `fill_account`
+  (`tests/test_account_api.py`), which fails without it. Jobs must cope with a user who disappears while they run.
 - **Sign-in limits** (`core/attempts.py`, `core/client_network.py`, `frontend/proxy.ts`): never use `request.client`
   or `X-Forwarded-For` for security; use `container.client_network.resolve(request)`, which trusts an IP only with
   `PROXY_SHARED_SECRET`. Attempts are counted atomically *before* the password check. Keep sign-in answers and limits

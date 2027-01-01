@@ -51,7 +51,12 @@ describe("sign-in proxy", () => {
     expect(forwarded(response, CLIENT_IP_HEADER)).toBeNull();
   });
 
-  it("runs only for sign-in and registration", () => {
-    expect(config.matcher).toEqual(["/api/v1/auth/login", "/api/v1/auth/register"]);
+  it("runs only for the routes that check a password", () => {
+    expect(config.matcher).toEqual([
+      "/api/v1/auth/login",
+      "/api/v1/auth/register",
+      "/api/v1/auth/password",
+      "/api/v1/auth/delete-account",
+    ]);
   });
 });

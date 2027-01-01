@@ -1,5 +1,5 @@
 /*
- * Checks that the production build really runs proxy.ts on sign-in and registration. Run after `npm run build`.
+ * Checks that the production build really runs proxy.ts on every route that checks a password. Run after `npm run build`.
  *
  * The unit tests call proxy() directly, so they'd still pass if Next.js stopped picking the file up. This reads what
  * the build registered, then starts the built site in front of a stand-in backend and looks at what arrives there.
@@ -11,7 +11,12 @@ import path from "node:path";
 
 import { HOST, ROOT, assert, listen, startBuiltSite } from "./built-site.mjs";
 
-const ROUTES = ["/api/v1/auth/login", "/api/v1/auth/register"];
+const ROUTES = [
+  "/api/v1/auth/login",
+  "/api/v1/auth/register",
+  "/api/v1/auth/password",
+  "/api/v1/auth/delete-account",
+];
 const VISITOR_IP = "203.0.113.7";
 
 async function checkBuild() {
@@ -27,7 +32,7 @@ async function checkBuild() {
   const matched = (entry.matchers ?? []).map((matcher) => matcher.originalSource).sort();
   assert(
     JSON.stringify(matched) === JSON.stringify([...ROUTES].sort()),
-    `The proxy should run on ${ROUTES.join(" and ")} only, but the build has: ${matched.join(", ") || "nothing"}.`,
+    `The proxy should run on ${ROUTES.join(", ")} only, but the build has: ${matched.join(", ") || "nothing"}.`,
   );
 }
 
@@ -70,7 +75,7 @@ async function checkRunning() {
 try {
   await checkBuild();
   await checkRunning();
-  console.log(`proxy.ts is in the build and runs on ${ROUTES.join(" and ")}.`);
+  console.log(`proxy.ts is in the build and runs on ${ROUTES.join(", ")}.`);
 } catch (error) {
   console.error(`Proxy check failed: ${error.message}`);
   process.exitCode = 1;

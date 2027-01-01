@@ -211,7 +211,7 @@ async def generate_brief(user: CurrentUser, container: ContainerDep) -> Response
     """Build today's brief now, in the background (signals may need a few minutes to compute)."""
     if user.id not in container.briefs_in_progress:
         container.briefs_in_progress.add(user.id)
-        container.spawn(_generate_now(container, user), name=f"brief-{user.id}")
+        container.spawn(_generate_now(container, user), name=brief_service.task_name(user.id))
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
