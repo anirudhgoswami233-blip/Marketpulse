@@ -1,0 +1,1 @@
+MarketPulse: follow global markets and see why a signal fired. Shown with the markets page in dark mode.

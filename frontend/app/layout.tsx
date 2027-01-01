@@ -5,11 +5,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AuthNav } from "@/components/auth/AuthNav";
+import { Logo } from "@/components/layout/Logo";
 import { MainNav } from "@/components/layout/MainNav";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { SearchBox } from "@/components/search/SearchBox";
 import { Skeleton } from "@/components/ui/primitives";
 import { AuthProvider } from "@/lib/auth";
+import { signedInInitScript } from "@/lib/signedIn";
 import { themeInitScript } from "@/lib/theme";
 
 import "./globals.css";
@@ -32,14 +34,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: signedInInitScript }} />
       </head>
       <body className="flex min-h-full flex-col">
         <AuthProvider>
           <header className="sticky top-0 z-30 border-b border-border bg-surface">
             <div className="relative mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
-              <Link href="/" className="text-[15px] font-semibold tracking-tight text-primary">
-                MarketPulse
-              </Link>
+              <Logo />
               {/* MainNav highlights the current route (usePathname), which is request-time data on dynamic routes. */}
               <Suspense fallback={<Skeleton className="h-7 w-20 xl:w-[38rem]" />}>
                 <MainNav />
@@ -58,8 +59,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </header>
           <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-4">{children}</main>
           <footer className="border-t border-border px-4 py-3 text-center text-xs text-muted">
-            Market data from Finnhub and Twelve Data; may be delayed. Paper trading uses virtual money. Educational
-            information, not financial advice.
+            Data from Finnhub, Twelve Data and FRED; may be delayed. Paper trading uses virtual money. Educational
+            information, not financial advice.{" "}
+            <Link href="/" className="text-accent hover:underline">
+              About MarketPulse
+            </Link>
           </footer>
         </AuthProvider>
         {/* Vercel Web Analytics: page views only, no cookies. Inert outside Vercel deployments. */}

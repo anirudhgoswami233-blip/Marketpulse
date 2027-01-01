@@ -11,16 +11,22 @@ export function AuthNav() {
   const router = useRouter();
   const pathname = usePathname();
 
-  if (status === "loading") return <Skeleton className="h-7 w-16" />;
-  if (status === "anonymous") {
-    const next = pathname && pathname !== "/login" && pathname !== "/register" ? `?next=${encodeURIComponent(pathname)}` : "";
-    return (
-      <Link
-        href={`/login${next}`}
-        className="btn btn-md btn-primary"
-      >
+  if (status !== "authenticated") {
+    // From the landing page, sign-in goes to its default destination instead of back to the landing page.
+    const next = pathname && !["/", "/login", "/register"].includes(pathname) ? `?next=${encodeURIComponent(pathname)}` : "";
+    const signIn = (className: string) => (
+      <Link href={`/login${next}`} className={`btn btn-md btn-primary ${className}`}>
         Sign in
       </Link>
+    );
+    if (status === "anonymous") return signIn("");
+    // Restoring the session can take a minute while the backend wakes up, so offer sign-in right away unless this
+    // browser was signed in last time.
+    return (
+      <>
+        {signIn("when-signed-out")}
+        <Skeleton className="when-signed-in h-7.5 w-16" />
+      </>
     );
   }
   return (

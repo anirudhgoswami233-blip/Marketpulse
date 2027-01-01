@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <div className="mx-auto max-w-xl py-8">
       <EmptyState title="Page not found">
-        <Link href="/" className="text-accent hover:underline">
+        <Link href="/markets" className="text-accent hover:underline">
           Back to markets
         </Link>
       </EmptyState>

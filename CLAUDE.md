@@ -53,6 +53,7 @@ cd frontend && npm run dev
 cd frontend && npm run lint && npm run typecheck && npm test
 cd frontend && npm run build   # also enforces Cache Components rules (uncached data must sit in <Suspense>)
 cd frontend && npm run check:proxy   # after a build: proves Next.js runs proxy.ts on sign-in and registration
+cd frontend && npm run check:landing # after a build: proves / loads while the backend doesn't answer
 # services (optional in dev: leave REDIS_URL empty for the in-memory cache/limiter, SQLite is the default DB;
 # Redis is required outside dev so all processes share one rate limiter). Compose file: docker-compose.yml
 docker compose up -d postgres redis
@@ -152,6 +153,15 @@ Update this section if commands change.
   — while max drawdown shows from the first decline. The UI's Risk card shows a "fills in as history builds"
   caveat while vol/Sharpe/beta are null.
 
+- **Landing page** (`frontend/app/page.tsx`; the markets overview is `/markets`): fully static. Never fetch data or wait
+  for the session there, because it must open while Render sleeps. Signed-in and signed-out versions of the buttons and
+  logo are both in the HTML; CSS shows one through `data-signed-in` on `<html>` (`.when-signed-in` / `.when-signed-out`),
+  set before paint from a localStorage note (`lib/signedIn.ts`: no token or user data, grants nothing, cleared on
+  sign-out and when the backend says the session ended). Screenshots in `components/landing/` are real ones of the live
+  `/markets`, signed out; update the date in `Screenshot.tsx` when retaking them. CSS modules don't work in this
+  project (the Tailwind Turbopack rule turns them into plain CSS), so use plain CSS files.
+- **After sign-in**, `AuthForm` goes to `safeNext(next)`, by default `/markets`; signed-in visitors to `/login` or
+  `/register` are sent there too. Never navigate to a `next` value that hasn't been through `safeNext`.
 - **Backtest page** (`frontend/app/backtest/page.tsx`): static, built from `frontend/lib/backtest-results.json`, an exact
   copy of `docs/backtest-results.json` (a test compares them). The app never runs a backtest. `BacktestNotice` on
   /signals and /brief describes engine v1; review its text when `ENGINE_VERSION` changes.

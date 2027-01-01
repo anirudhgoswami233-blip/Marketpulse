@@ -7,15 +7,21 @@ import { refreshSession, useAuth } from "@/lib/auth";
 import { SESSION, authHeader, json, mockApi, renderWithAuth } from "./helpers";
 
 const push = vi.fn();
+const replace = vi.fn();
+// The real router object is stable between renders.
+const router = { push, replace, refresh: vi.fn() };
 const search = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, refresh: vi.fn() }),
+  useRouter: () => router,
   usePathname: () => "/portfolio",
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 
 beforeEach(() => {
   search.value = "next=/watchlists";
+  replace.mockClear();
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-signed-in");
 });
 
 function Probe() {
@@ -103,7 +109,7 @@ describe("AuthForm", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "nope-nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Incorrect email or password.");
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("registers with the browser's timezone and goes to ?next=", async () => {
@@ -116,7 +122,7 @@ describe("AuthForm", () => {
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "long-enough-1" } });
     fireEvent.change(screen.getByLabelText(/Date of birth/), { target: { value: "1990-05-17" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/watchlists"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/watchlists"));
     const body = JSON.parse(String(calls.find((c) => c.path === "/api/v1/auth/register")?.init?.body));
     expect(body.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
     expect(body.birth_date).toBe("1990-05-17");
@@ -181,9 +187,55 @@ describe("AuthForm", () => {
 
   it("only follows same-site relative next paths", () => {
     expect(safeNext("/watchlists")).toBe("/watchlists");
-    expect(safeNext("//evil.example")).toBe("/portfolio");
-    expect(safeNext("https://evil.example")).toBe("/portfolio");
-    expect(safeNext(null)).toBe("/portfolio");
+    expect(safeNext("//evil.example")).toBe("/markets");
+    expect(safeNext("https://evil.example")).toBe("/markets");
+    expect(safeNext(null)).toBe("/markets");
+  });
+
+  it("keeps a new sign-in when the page's first session check answers late", async () => {
+    let answer: (response: Response) => void = () => {};
+    mockApi({
+      "POST /api/v1/auth/refresh": () => new Promise<Response>((resolve) => (answer = resolve)),
+      "POST /api/v1/auth/login": json(SESSION),
+    });
+    renderWithAuth(
+      <>
+        <Probe />
+        <AuthForm mode="login" />
+      </>,
+    );
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "alice@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-enough-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("authenticated"));
+    await act(async () => answer(json({ code: "not_authenticated" }, 401)));
+    expect(screen.getByTestId("status").textContent).toBe("authenticated");
+    expect(replace).toHaveBeenCalledWith("/watchlists");
+  });
+
+  describe("when already signed in", () => {
+    it.each(["login", "register"] as const)("leaves the %s page for ?next=", async (mode) => {
+      mockApi({ "POST /api/v1/auth/refresh": json(SESSION) });
+      renderWithAuth(<AuthForm mode={mode} />);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/watchlists"));
+      expect(screen.queryByLabelText("Email")).toBeNull();
+      expect(screen.getByRole("link", { name: "Continue" }).getAttribute("href")).toBe("/watchlists");
+    });
+
+    it("goes to the markets page without ?next=", async () => {
+      search.value = "";
+      mockApi({ "POST /api/v1/auth/refresh": json(SESSION) });
+      renderWithAuth(<AuthForm mode="login" />);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/markets"));
+    });
+
+    it("applies the same checks to ?next=", async () => {
+      search.value = `next=${encodeURIComponent("https://evil.example")}`;
+      mockApi({ "POST /api/v1/auth/refresh": json(SESSION) });
+      renderWithAuth(<AuthForm mode="login" />);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/markets"));
+      expect(replace).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("?next= destinations", () => {
@@ -209,16 +261,16 @@ describe("AuthForm", () => {
     ];
 
     it.each(OFF_SITE)("refuses %s", (_name, raw) => {
-      expect(safeNext(raw)).toBe("/portfolio");
-      expect(fromQuery(encodeURIComponent(raw))).toBe("/portfolio");
-      expect(fromQuery(encodeURIComponent(encodeURIComponent(raw)))).toBe("/portfolio");
+      expect(safeNext(raw)).toBe("/markets");
+      expect(fromQuery(encodeURIComponent(raw))).toBe("/markets");
+      expect(fromQuery(encodeURIComponent(encodeURIComponent(raw)))).toBe("/markets");
     });
 
     it.each(["/%2Fevil.example", "/%2f%2fevil.example", "/%5Cevil.example", "/%09/evil.example", "/%0A/evil.example"])(
       "refuses the encoded form %s",
       (raw) => {
-        expect(safeNext(raw)).toBe("/portfolio");
-        expect(fromQuery(raw)).toBe("/portfolio");
+        expect(safeNext(raw)).toBe("/markets");
+        expect(fromQuery(raw)).toBe("/markets");
       },
     );
 
@@ -234,11 +286,11 @@ describe("AuthForm", () => {
       "/api",
       "/api/v1/auth/logout",
     ])("refuses %s, which isn't a page to land on", (raw) => {
-      expect(safeNext(raw)).toBe("/portfolio");
+      expect(safeNext(raw)).toBe("/markets");
     });
 
     it.each(["", "watchlists", "?tab=news", "/100%", "/%E0%A4%A"])("falls back for %j", (raw) => {
-      expect(safeNext(raw)).toBe("/portfolio");
+      expect(safeNext(raw)).toBe("/markets");
     });
 
     it.each([
@@ -261,24 +313,23 @@ describe("AuthForm", () => {
         "POST /api/v1/auth/refresh": json({ code: "not_authenticated" }, 401),
         "POST /api/v1/auth/login": json(SESSION),
       });
-      push.mockClear();
       renderWithAuth(<AuthForm mode="login" />);
       fireEvent.change(screen.getByLabelText("Email"), { target: { value: "alice@example.com" } });
       fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long-enough-1" } });
       fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
     };
 
     it.each(OFF_SITE)("signing in with %s goes to the default page", async (_name, raw) => {
       search.value = `next=${encodeURIComponent(raw)}`;
       await signIn();
-      expect(push).toHaveBeenCalledWith("/portfolio");
+      expect(replace).toHaveBeenCalledWith("/markets");
     });
 
     it("signing in keeps a normal path with its query string", async () => {
       search.value = `next=${encodeURIComponent("/compare?symbols=AAPL,MSFT")}`;
       await signIn();
-      expect(push).toHaveBeenCalledWith("/compare?symbols=AAPL,MSFT");
+      expect(replace).toHaveBeenCalledWith("/compare?symbols=AAPL,MSFT");
     });
 
     it.each([
@@ -294,7 +345,7 @@ describe("AuthForm", () => {
         return value;
       };
       for (const [, raw] of OFF_SITE) {
-        expect(href(`next=${encodeURIComponent(raw)}`)).toBe(`${target}?next=%2Fportfolio`);
+        expect(href(`next=${encodeURIComponent(raw)}`)).toBe(`${target}?next=%2Fmarkets`);
       }
       const path = "/compare?symbols=AAPL,MSFT";
       expect(href(`next=${encodeURIComponent(path)}`)).toBe(`${target}?next=${encodeURIComponent(path)}`);

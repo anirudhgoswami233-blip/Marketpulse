@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { MIN_SIGNUP_AGE, ageOn, blockSignup, signupBlocked } from "@/lib/age";
 import { toApiError } from "@/lib/api";
@@ -11,7 +11,7 @@ import { useHydrated } from "@/lib/hooks";
 
 const inputClass = "input";
 
-const DEFAULT_NEXT = "/portfolio";
+const DEFAULT_NEXT = "/markets";
 /** Backslashes and control characters: URL parsers rewrite or drop them, so a path containing one isn't what it seems. */
 const UNSAFE_CHARS = /[\\\p{Cc}]/u;
 /** Sign-in pages would loop, and API paths aren't pages. */
@@ -39,7 +39,7 @@ export function safeNext(raw: string | null): string {
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
-  const { login, register } = useAuth();
+  const { status, login, register } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +47,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [refusedForAge, setRefusedForAge] = useState(false);
   const hydrated = useHydrated();
   const isLogin = mode === "login";
+  const destination = safeNext(searchParams.get("next"));
+
+  // Covers both a sign-in just now and someone already signed in who opens this page. Replacing the history entry keeps
+  // Back from returning here, which would only send them forward again.
+  useEffect(() => {
+    if (status === "authenticated") router.replace(destination);
+  }, [status, destination, router]);
   // A refusal for age sticks in this browser, so re-entering a different date doesn't get through.
   const blocked = !isLogin && (refusedForAge || (hydrated && signupBlocked()));
 
@@ -88,7 +95,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           birthDate,
         });
       }
-      router.push(safeNext(searchParams.get("next")));
     } catch (err) {
       const apiError = toApiError(err);
       if (apiError.code === "age_restricted") {
@@ -100,6 +106,17 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   };
 
+  if (status === "authenticated") {
+    return (
+      <p role="status" className="text-[13px] text-secondary">
+        You&apos;re signed in. Taking you there now.{" "}
+        <Link href={destination} className="text-accent hover:underline">
+          Continue
+        </Link>
+      </p>
+    );
+  }
+
   if (blocked) {
     return (
       <div role="alert" className="space-y-2 text-[13px]">
@@ -108,7 +125,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           You don&apos;t meet the requirements to sign up. You can still browse markets, charts and the screener without
           an account.
         </p>
-        <Link href="/" className="text-accent hover:underline">
+        <Link href="/markets" className="text-accent hover:underline">
           Back to markets
         </Link>
       </div>
@@ -175,7 +192,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <p className="text-center text-[13px] text-secondary">
         {isLogin ? "New to MarketPulse? " : "Already have an account? "}
         <Link
-          href={`${isLogin ? "/register" : "/login"}${searchParams.get("next") ? `?next=${encodeURIComponent(safeNext(searchParams.get("next")))}` : ""}`}
+          href={`${isLogin ? "/register" : "/login"}${searchParams.get("next") ? `?next=${encodeURIComponent(destination)}` : ""}`}
           className="text-accent hover:underline"
         >
           {isLogin ? "Create an account" : "Sign in"}

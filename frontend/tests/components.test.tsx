@@ -178,7 +178,7 @@ describe("SearchBox command palette", () => {
     fireEvent.focus(input);
     fireEvent.keyDown(input, { key: "ArrowDown" }); // first page option
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(push).toHaveBeenCalledWith("/"); // Markets is first in the nav
+    expect(push).toHaveBeenCalledWith("/markets"); // Markets is first in the nav
   });
 
   it("stays a plain picker (no pages) without globalShortcut", () => {

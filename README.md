@@ -5,7 +5,7 @@
 **[Live demo →](https://marketpulse-rose-seven.vercel.app)**
 
 > The backend runs on Render's free tier and sleeps after ~15 idle minutes. If nobody has used the demo for a
-> while, the first load can take ~50 s while it wakes up; after that pages load normally.
+> while, pages with data can take ~50 s the first time while it wakes up; after that they load normally.
 
 A global stock-market web app — live markets, a screener, comparison charts, rich per-stock pages, forex,
 macro data, paper trading, and a personalised **Daily Market Brief** built from technical signals. It runs end
@@ -19,7 +19,12 @@ caching public pages so visitors rarely wait on the backend.
 
 ## A tour of the app
 
-### Markets overview — `/`
+### Landing page — `/`
+![Landing page](docs/screenshots/landing.jpg)
+What the app does, how our own backtest went, and a way in. It's static, so it opens at once even while the backend
+sleeps.
+
+### Markets overview — `/markets`
 ![Markets overview](docs/screenshots/markets.jpg)
 Regional indices (shown as US-listed ETF proxies), each exchange's open/closed status and countdown, a sector
 heatmap, and top gainers and losers. Your daily brief summary sits at the top.

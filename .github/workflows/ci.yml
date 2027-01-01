@@ -79,5 +79,6 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:proxy
+      - run: npm run check:landing
       - name: A build without a Sentry DSN has no Sentry code
         run: "! grep -rliE sentry .next/static"

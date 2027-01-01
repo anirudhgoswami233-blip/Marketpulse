@@ -208,8 +208,9 @@ tab).
 
 ## 7. Smoke test
 
-1. Open the Vercel URL. The first request after a quiet spell can take ~30–60 s while Render wakes up.
-2. Markets overview, a stock page (`/stock/AAPL`) with a moving live price during US market hours, Forex,
+1. Open the Vercel URL: the landing page opens at once. Press "Explore the markets"; after a quiet spell the data can
+   take ~30–60 s while Render wakes up.
+2. Markets overview (`/markets`), a stock page (`/stock/AAPL`) with a moving live price during US market hours, Forex,
    Macro, Calendar.
 3. Register, then **reload the page: you should stay signed in.** This confirms the proxied cookie works.
    Sign out and back in.

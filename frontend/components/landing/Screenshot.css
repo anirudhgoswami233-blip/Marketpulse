@@ -1,0 +1,35 @@
+/*
+ * One screenshot for the visitor's theme and screen. It's a background because <picture> can only follow the system
+ * theme, not the one picked with the header button; a browser downloads only the background that applies.
+ */
+.landing-shot {
+  aspect-ratio: 1280 / 800;
+  background: var(--surface) url("./markets-desktop-light.webp") top / cover no-repeat;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .landing-shot {
+    background-image: url("./markets-desktop-dark.webp");
+  }
+}
+
+:root[data-theme="dark"] .landing-shot {
+  background-image: url("./markets-desktop-dark.webp");
+}
+
+@media (max-width: 639px) {
+  .landing-shot {
+    aspect-ratio: 390 / 700;
+    background-image: url("./markets-phone-light.webp");
+  }
+
+  :root[data-theme="dark"] .landing-shot {
+    background-image: url("./markets-phone-dark.webp");
+  }
+}
+
+@media (max-width: 639px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .landing-shot {
+    background-image: url("./markets-phone-dark.webp");
+  }
+}
