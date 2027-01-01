@@ -11,9 +11,31 @@ import { useHydrated } from "@/lib/hooks";
 
 const inputClass = "input";
 
-/** Only follow same-site relative paths after sign-in (never an absolute URL from the query string). */
+const DEFAULT_NEXT = "/portfolio";
+/** Backslashes and control characters: URL parsers rewrite or drop them, so a path containing one isn't what it seems. */
+const UNSAFE_CHARS = /[\\\p{Cc}]/u;
+/** Sign-in pages would loop, and API paths aren't pages. */
+const NOT_A_DESTINATION = /^\/(login|register|api)(\/|$)/i;
+
+/**
+ * Where to go after sign-in. `next` comes from the query string, so anyone can set it: it is resolved the way the
+ * browser would, and only a page on our own origin is accepted. The result is always a path, never an absolute URL.
+ */
 export function safeNext(raw: string | null): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/portfolio";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || UNSAFE_CHARS.test(raw)) return DEFAULT_NEXT;
+  // The server render has no location; any fixed origin gives the same answer because only the path is returned.
+  const origin = typeof window === "undefined" ? "http://localhost" : window.location.origin;
+  try {
+    const url = new URL(raw, origin);
+    if (url.origin !== origin) return DEFAULT_NEXT;
+    // Judge the path both as resolved and as decoded, so an encoded form can't pass where the plain one is refused.
+    for (const path of [url.pathname, decodeURIComponent(url.pathname)]) {
+      if (path.startsWith("//") || UNSAFE_CHARS.test(path) || NOT_A_DESTINATION.test(path)) return DEFAULT_NEXT;
+    }
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return DEFAULT_NEXT; // not a valid URL, or malformed percent-encoding
+  }
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
