@@ -1,235 +1,220 @@
-import { connection } from "next/server";
-import { Suspense } from "react";
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 
-import { IndexGrid } from "@/components/markets/IndexGrid";
-import { LiveQuotesProvider } from "@/components/markets/LiveQuotesProvider";
-import { MarketStatusList } from "@/components/markets/MarketStatusList";
-import { MoversTable } from "@/components/markets/MoversTable";
-import { SectorHeatmap } from "@/components/markets/SectorHeatmap";
-import { BriefTeaser } from "@/components/signals/BriefTeaser";
-import { AutoRefresh } from "@/components/ui/AutoRefresh";
-import { Card, ChangeText, PageHeader, Skeleton, SkeletonBlock } from "@/components/ui/primitives";
-import { ErrorState, LocalTime, StaleBadge } from "@/components/ui/status";
-import { cachedForex, cachedMacro, cachedOverview, toSettled } from "@/lib/cached";
-import { formatNumber } from "@/lib/format";
-import type { ForexRow, MacroCard } from "@/types/api";
+import { Clocks } from "@/components/landing/Clocks";
+import { Dot } from "@/components/landing/Dot";
+import { LandingHeader } from "@/components/landing/LandingHeader";
+import { Motion } from "@/components/landing/Motion";
+import { Screenshot } from "@/components/landing/Screenshot";
+import { SignalExample } from "@/components/landing/SignalExample";
+import { MAIN } from "@/lib/backtest";
+import { formatPct } from "@/lib/format";
 
-export default function MarketsPage() {
+import "@/components/landing/landing.css";
+
+// This page is fully static and must stay that way: it has to open at once while the backend is asleep, so nothing
+// here may fetch data or wait for the session. scripts/check-landing.mjs checks that on the production build.
+// It has its own look and its own styles (landing.css); don't use its classes elsewhere.
+
+const TITLE = "MarketPulse: every signal shows its work";
+const DESCRIPTION =
+  "US prices, stock pages with explained signals, paper trading and a daily market brief, in one free web app.";
+const GITHUB_URL = "https://github.com/anirudhgoswami233-blip/Marketpulse";
+const PORTFOLIO_URL = "https://anirudhgoswami233-blip.github.io/Portfolio/";
+
+export const metadata: Metadata = {
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "MarketPulse", type: "website" },
+};
+
+// Always dark, whatever theme the visitor uses in the app. Their saved choice isn't touched.
+export const viewport: Viewport = { colorScheme: "dark", themeColor: "#000000" };
+
+export default function LandingPage() {
   return (
-    <div className="space-y-4">
-      <PageHeader title="Global markets">
-        Regional indices are shown through US-listed ETFs that track them, so they move during US trading hours.
-      </PageHeader>
-      <BriefTeaser />
-      <Suspense fallback={<OverviewSkeleton />}>
-        <Overview />
-      </Suspense>
-      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        <Suspense fallback={<PanelSkeleton title="Rates" />}>
-          <RatesPanel />
-        </Suspense>
-        <Suspense fallback={<PanelSkeleton title="Currencies & metals" />}>
-          <CurrenciesPanel />
-        </Suspense>
-      </div>
-    </div>
-  );
-}
+    <div className="landing">
+      <LandingHeader />
+      <main>
+        <section className="lp-hero lp-wrap">
+          <h1 className="lp-enter">
+            Every signal
+            <br />
+            shows its work
+            <Dot />
+          </h1>
+          <p className="lp-lead lp-enter lp-late-1">{DESCRIPTION}</p>
+          <div className="lp-swap lp-enter lp-late-2">
+            <div className="lp-actions when-signed-out keep-space">
+              <Link href="/markets" className="lp-btn lp-btn-main">
+                Explore the markets
+              </Link>
+              <Link href="/register" className="lp-btn">
+                Create an account
+              </Link>
+            </div>
+            <div className="lp-actions when-signed-in keep-space">
+              <Link href="/markets" className="lp-btn lp-btn-main">
+                Open dashboard
+              </Link>
+            </div>
+          </div>
+          <Screenshot />
+        </section>
 
-function PanelSkeleton({ title }: { title: string }) {
-  return (
-    <Card title={title}>
-      <SkeletonBlock lines={5} label={`Loading ${title}`} />
-    </Card>
-  );
-}
-
-/** Headline Treasury/benchmark rates from the FRED macro cards. Hidden when macro isn't configured. */
-async function RatesPanel() {
-  await connection();
-  const result = toSettled(await cachedMacro());
-  if (result.error || !result.data.configured) return null;
-  const cards = result.data.cards.filter((c) => c.group === "Interest rates" && c.latest);
-  if (cards.length === 0) return null;
-  return (
-    <Card title="Rates" flush>
-      <div className="overflow-x-auto">
-        <table className="data-table">
-          <caption className="sr-only">Benchmark interest rates</caption>
-          <thead>
-            <tr>
-              <th scope="col">Rate</th>
-              <th scope="col" className="num">Latest</th>
-              <th scope="col" className="num">Chg</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cards.map((card) => (
-              <tr key={card.id}>
-                <td className="text-secondary">{card.title}</td>
-                <td className="num tabular text-primary">
-                  {card.latest ? `${Number(card.latest.value).toFixed(2)}${card.unit === "%" ? "%" : ` ${card.unit}`}` : "—"}
-                </td>
-                <td className="num">
-                  <RateChange card={card} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="px-3 py-1.5 text-2xs text-muted">
-        Source: FRED <StaleBadge asOf={cards[0]?.as_of ?? null} stale={cards.some((c) => c.stale)} />
-      </div>
-    </Card>
-  );
-}
-
-function RateChange({ card }: { card: MacroCard }) {
-  if (card.change === null) return <span className="text-muted">—</span>;
-  const n = Number(card.change);
-  const unit = card.unit === "%" ? "pp" : card.unit;
-  const cls = n > 0 ? "text-up" : n < 0 ? "text-down" : "text-muted";
-  return (
-    <span className={`tabular ${cls}`}>
-      <span aria-hidden className="text-[0.7em]">{n > 0 ? "▲" : n < 0 ? "▼" : "●"}</span> {n > 0 ? "+" : ""}
-      {n.toFixed(2)} {unit}
-    </span>
-  );
-}
-
-function fmtRate(value: string | null): string {
-  if (value === null) return "—";
-  const n = Number(value);
-  return formatNumber(n, Math.abs(n) >= 100 ? 2 : 4);
-}
-
-/** Major FX pairs and metals from the forex board (same cached snapshot the /forex page uses). */
-async function CurrenciesPanel() {
-  await connection();
-  const result = toSettled(await cachedForex());
-  if (result.error) return null;
-  const board = result.data;
-  const rows = board.rows.filter((r) => r.group === "Majors" || r.group === "Metals");
-  if (rows.length === 0) return null;
-  return (
-    <Card title="Currencies & metals" flush>
-      <div className="overflow-x-auto">
-        <table className="data-table">
-          <caption className="sr-only">Major currency pairs and metals</caption>
-          <thead>
-            <tr>
-              <th scope="col">Pair</th>
-              <th scope="col" className="num">Rate</th>
-              <th scope="col" className="num">Chg</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row: ForexRow) => (
-              <tr key={row.pair}>
-                <td className="text-primary">{row.pair}</td>
-                <td className="num tabular">{fmtRate(row.rate)}</td>
-                <td className="num"><ChangeText changePct={row.change_pct} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="px-3 py-1.5 text-2xs text-muted">
-        Indicative, delayed. <StaleBadge asOf={board.as_of} stale={board.stale} />
-      </div>
-    </Card>
-  );
-}
-
-async function Overview() {
-  // Stay dynamic so the cache fills at request time, not during `next build` (the backend may be asleep then).
-  await connection();
-  const result = toSettled(await cachedOverview());
-  if (result.error) {
-    // A connection failure here usually means the data server is waking, not that markets are broken —
-    // say so calmly instead of surfacing a raw "check your connection" alert on the landing page.
-    const waking = result.error.code === "network";
-    return (
-      <Card title="Markets">
-        <ErrorState
-          message={
-            waking
-              ? "Live market data is warming up — the data server may be waking. This usually clears in a few seconds."
-              : result.error.message
-          }
-          retryable={result.error.retryable}
-          reference={result.error.reference}
-        />
-      </Card>
-    );
-  }
-  const overview = result.data;
-
-  return (
-    <div className="space-y-4">
-      <AutoRefresh intervalMs={60_000} />
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        {overview.as_of ? (
-          <span>
-            Snapshot updated <LocalTime iso={overview.as_of} />
-          </span>
-        ) : (
-          <span>Fetching the first market snapshot…</span>
-        )}
-        <StaleBadge asOf={overview.as_of} stale={overview.stale} />
-        {overview.pending_symbols > 0 && <span>· {overview.pending_symbols} instruments still loading</span>}
-      </div>
-
-      <LiveQuotesProvider symbols={overview.regions.flatMap((r) => r.indices.map((i) => i.symbol))}>
-        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {overview.regions.map((region) => (
-            <Card key={region.region} title={region.region} flush>
-              <IndexGrid indices={region.indices} region={region.region} />
-              <MarketStatusList markets={region.markets} />
-            </Card>
-          ))}
+        <div className="lp-wrap">
+          <div className="lp-stats" data-reveal>
+            <div>
+              <b data-count>$100,000</b>
+              <span>of virtual money to practise with</span>
+            </div>
+            <div>
+              <b data-count>12 years</b>
+              <span>of history used to test our signals</span>
+            </div>
+            <div>
+              <b>$0</b>
+              <span>to use, with the code open on GitHub</span>
+            </div>
+          </div>
         </div>
-      </LiveQuotesProvider>
 
-      <div className="grid items-start gap-3 lg:grid-cols-[2fr_1fr_1fr]">
-        <Card title="Sector heatmap">
-          <SectorHeatmap sectors={overview.sectors} />
-        </Card>
-        <Card title="Top gainers" flush>
-          <MoversTable title="Gainers" movers={overview.gainers} />
-        </Card>
-        <Card title="Top losers" flush>
-          <MoversTable title="Losers" movers={overview.losers} />
-        </Card>
-      </div>
-      <p className="text-xs text-muted">Movers are ranked among {overview.movers_universe_size} large-cap US stocks we track.</p>
+        <section className="lp-row lp-wrap" id="signals">
+          <div className="lp-split">
+            <div data-reveal>
+              <h2>
+                No black boxes
+                <Dot />
+              </h2>
+              <p className="lp-lead">
+                A label on its own tells you nothing. Every signal lists each rule it checked, and which way that rule
+                pointed.
+              </p>
+              <More href="/screener">Pick a stock</More>
+            </div>
+            <SignalExample />
+          </div>
+        </section>
+
+        <section className="lp-row lp-wrap" id="markets">
+          <div className="lp-split lp-flip">
+            <div data-reveal>
+              <h2>
+                The whole world, one page
+                <Dot />
+              </h2>
+              <p className="lp-lead">
+                Follow regions through US-listed index funds, see which exchanges are open, and spot the day&apos;s
+                strongest sectors and biggest movers.
+              </p>
+              <More href="/markets">See the markets</More>
+            </div>
+            <div className="lp-card lp-late-1" data-reveal data-glow>
+              <Clocks />
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-row lp-wrap" aria-label="More features">
+          <div className="lp-pair">
+            <div className="lp-card" data-reveal data-glow>
+              <h3>Practise without the risk</h3>
+              <p>
+                Start with $100,000 of virtual money. Compare yourself with the S&amp;P 500, and watch your volatility,
+                worst drop, beta and Sharpe ratio build up.
+              </p>
+              <More href="/portfolio">Open paper trading</More>
+            </div>
+            <div className="lp-card lp-late-1" data-reveal data-glow>
+              <h3>Your watchlist, every weekday</h3>
+              <p>
+                Each weekday, get the signals and news for the stocks you follow, in plain words and at the time you
+                choose.
+              </p>
+              <More href="/brief">Open the daily brief</More>
+            </div>
+          </div>
+        </section>
+
+        <Backtest />
+
+        <section className="lp-end lp-wrap">
+          <h2 data-reveal>
+            Look around.
+            <br />
+            No account needed
+            <Dot />
+          </h2>
+          <div className="lp-swap lp-late-1" data-reveal>
+            <div className="lp-actions when-signed-out keep-space">
+              <Link href="/markets" className="lp-btn lp-btn-main">
+                Explore the markets
+              </Link>
+            </div>
+            <div className="lp-actions when-signed-in keep-space">
+              <Link href="/markets" className="lp-btn lp-btn-main">
+                Open dashboard
+              </Link>
+            </div>
+          </div>
+          <p className="lp-built">
+            Built by <a href={PORTFOLIO_URL}>Anirudh Goswami</a> with Next.js, FastAPI, Postgres and Redis.{" "}
+            <a href={GITHUB_URL}>Read the code</a>
+          </p>
+        </section>
+      </main>
+      <footer className="lp-footer">
+        <div className="lp-wrap">
+          Market data from Finnhub, Twelve Data and FRED; may be delayed. Paper trading uses virtual money. Educational
+          information, not financial advice.
+        </div>
+      </footer>
+      <Motion />
     </div>
   );
 }
 
-function OverviewSkeleton() {
+function Backtest() {
+  const results = MAIN["2014-2025"].portfolios;
+  const signals = results.strategy.total_return;
+  const holding = results["scaled equal mix"].total_return;
+  const longest = Math.max(signals, holding);
+  const bar = (label: string, value: number, kind: string) => (
+    <>
+      <p>{label}</p>
+      <div className="lp-bar">
+        <i aria-hidden className={kind} style={{ "--share": value / longest } as React.CSSProperties} />
+        <b data-count>{formatPct(value * 100, false, 1)}</b>
+      </div>
+    </>
+  );
   return (
-    <div className="space-y-4" role="status" aria-label="Loading markets overview">
-      <Skeleton className="h-4 w-48" />
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Card key={i}>
-            <SkeletonBlock lines={12} label="Loading region" />
-          </Card>
-        ))}
+    <section className="lp-row lp-wrap lp-fail" id="backtest">
+      <h2 data-reveal>
+        We tested our own signals.
+        <br />
+        They failed
+        <Dot />
+      </h2>
+      <p className="lp-lead lp-late-1" data-reveal>
+        So we published the result. Total return from 2014 to 2025, after trading costs:
+      </p>
+      <div className="lp-bars lp-grow" data-reveal>
+        {bar("Our signals", signals, "lp-bar-signals")}
+        {bar("Holding the same stocks, with the same average share in cash", holding, "lp-bar-holding")}
       </div>
-      <div className="grid items-start gap-3 lg:grid-cols-[2fr_1fr_1fr]">
-        <Card>
-          <Skeleton className="h-44 w-full" />
-        </Card>
-        <Card>
-          <SkeletonBlock lines={7} label="Loading gainers" />
-        </Card>
-        <Card>
-          <SkeletonBlock lines={7} label="Loading losers" />
-        </Card>
-      </div>
-    </div>
+      <More href="/backtest">See the full result</More>
+    </section>
+  );
+}
+
+function More({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} className="lp-more">
+      {children}{" "}
+      <span aria-hidden className="lp-glyph">
+        →
+      </span>
+    </Link>
   );
 }

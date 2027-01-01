@@ -2,7 +2,7 @@ import type { ErrorEvent } from "@sentry/nextjs";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import RouteError from "@/app/error";
+import RouteError from "@/app/(site)/error";
 import { ErrorState } from "@/components/ui/status";
 import { ApiError, apiGet, toApiError } from "@/lib/api";
 import { toSettled } from "@/lib/cached";

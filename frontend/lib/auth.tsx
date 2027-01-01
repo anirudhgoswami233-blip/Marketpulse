@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, apiRequest, type RequestOptions } from "@/lib/api";
+import { forgetSignedIn, rememberSignedIn, showSignedOut } from "@/lib/signedIn";
 import type { TokenResponse, User } from "@/types/api";
 
 /*
@@ -67,22 +68,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<User | null>(null);
   const tokenRef = useRef<string | null>(null);
+  // Set once the visitor signs in, registers or signs out here. The session check from page load can still be waiting
+  // for a sleeping backend by then, and its answer is out of date.
+  const actedRef = useRef(false);
 
   const applySession = useCallback((session: TokenResponse | null) => {
     tokenRef.current = session?.access_token ?? null;
     setUser(session?.user ?? null);
     setStatus(session ? "authenticated" : "anonymous");
+    if (session) rememberSignedIn();
   }, []);
+
+  /** The session couldn't be refreshed. Only the backend's "no" ends it; an outage says nothing about the session. */
+  const refreshFailed = useCallback(
+    (error: unknown) => {
+      applySession(null);
+      const ended = error instanceof ApiError && error.status === 401 && error.code !== "refresh_race";
+      if (ended) forgetSignedIn();
+      else showSignedOut();
+    },
+    [applySession],
+  );
 
   useEffect(() => {
     let cancelled = false;
     refreshSession()
-      .then((session) => !cancelled && applySession(session))
-      .catch(() => !cancelled && applySession(null));
+      .then((session) => !cancelled && !actedRef.current && applySession(session))
+      .catch((error) => !cancelled && !actedRef.current && refreshFailed(error));
     return () => {
       cancelled = true;
     };
-  }, [applySession]);
+  }, [applySession, refreshFailed]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -91,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         credentials: "include",
         json: { email, password },
       });
+      actedRef.current = true;
       applySession(session);
     },
     [applySession],
@@ -109,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           birth_date: input.birthDate,
         },
       });
+      actedRef.current = true;
       applySession(session);
     },
     [applySession],
@@ -118,7 +136,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await apiRequest<void>("/api/v1/auth/logout", { method: "POST", credentials: "include" });
     } finally {
+      actedRef.current = true;
       applySession(null);
+      forgetSignedIn();
     }
   }, [applySession]);
 
@@ -136,15 +156,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         let session: TokenResponse;
         try {
           session = await refreshSession();
-        } catch {
-          applySession(null);
+        } catch (refreshError) {
+          refreshFailed(refreshError);
           throw error;
         }
         applySession(session);
         return send(session.access_token);
       }
     },
-    [applySession],
+    [applySession, refreshFailed],
   );
 
   const updateUser = useCallback((next: User) => setUser(next), []);

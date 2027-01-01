@@ -8,7 +8,7 @@ export const NAV_GROUPS: { label: string; links: { href: string; label: string }
   {
     label: "Markets",
     links: [
-      { href: "/", label: "Markets" },
+      { href: "/markets", label: "Markets" },
       { href: "/screener", label: "Screener" },
       { href: "/compare", label: "Compare" },
       { href: "/forex", label: "Forex" },
@@ -30,7 +30,7 @@ export const NAV_GROUPS: { label: string; links: { href: string; label: string }
 
 export function isActive(pathname: string | null, href: string): boolean {
   if (!pathname) return false;
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function NavLink({ href, label, pathname }: { href: string; label: string; pathname: string | null }) {

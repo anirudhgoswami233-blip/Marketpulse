@@ -12,8 +12,8 @@ beforeEach(() => {
 
 describe("MainNav", () => {
   it("marks the current route, including nested pages", () => {
-    expect(isActive("/", "/")).toBe(true);
-    expect(isActive("/forex", "/")).toBe(false); // "/" only matches itself
+    expect(isActive("/markets", "/markets")).toBe(true);
+    expect(isActive("/", "/markets")).toBe(false); // the landing page isn't in the menu
     expect(isActive("/signals", "/signals")).toBe(true);
     expect(isActive("/signalsx", "/signals")).toBe(false);
     expect(isActive("/brief/2026", "/brief")).toBe(true);

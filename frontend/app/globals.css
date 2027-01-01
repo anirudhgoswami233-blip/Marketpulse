@@ -186,6 +186,13 @@
     font-size: 0.8125rem;
   }
 
+  /* The main actions on the landing page: a comfortable tap size on phones. */
+  .btn-lg {
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
   .input {
     width: 100%;
     border: 1px solid var(--border-strong);
@@ -340,6 +347,19 @@
   .tick-down {
     animation: tick-down 0.7s ease-out;
   }
+}
+
+/*
+ * Signed-in and signed-out versions of the same spot (lib/signedIn.ts). Outside the layers, so a display utility on the
+ * element can't win. `.keep-space` only makes it invisible, for spots where the page mustn't move.
+ */
+:root:not([data-signed-in]) .when-signed-in:not(.keep-space),
+:root[data-signed-in] .when-signed-out:not(.keep-space) {
+  display: none;
+}
+:root:not([data-signed-in]) .when-signed-in.keep-space,
+:root[data-signed-in] .when-signed-out.keep-space {
+  visibility: hidden;
 }
 
 @keyframes skeleton-pulse {
