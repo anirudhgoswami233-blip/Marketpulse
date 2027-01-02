@@ -31,6 +31,7 @@ class AttemptLimiter(Protocol):
 
     async def refund(self, limits: Sequence[AttemptLimit]) -> None: ...
     async def clear(self, limit: AttemptLimit) -> None: ...
+    async def used(self, limit: AttemptLimit) -> int: ...
     async def close(self) -> None: ...
 
 
@@ -66,6 +67,9 @@ class MemoryAttemptLimiter:
 
     async def clear(self, limit: AttemptLimit) -> None:
         self._counts.pop(limit.key, None)
+
+    async def used(self, limit: AttemptLimit) -> int:
+        return self._count(limit.key)
 
     async def close(self) -> None:
         self._counts.clear()
@@ -117,6 +121,9 @@ class RedisAttemptLimiter:
     async def clear(self, limit: AttemptLimit) -> None:
         await self._redis.delete(limit.key)
 
+    async def used(self, limit: AttemptLimit) -> int:
+        return int(await self._redis.get(limit.key) or 0)
+
     async def close(self) -> None:
         await self._redis.aclose()
 
@@ -153,6 +160,9 @@ class ResilientAttemptLimiter:
 
     async def clear(self, limit: AttemptLimit) -> None:
         await self._run(lambda limiter: limiter.clear(limit))
+
+    async def used(self, limit: AttemptLimit) -> int:
+        return await self._run(lambda limiter: limiter.used(limit))
 
     async def close(self) -> None:
         await self._fallback.close()

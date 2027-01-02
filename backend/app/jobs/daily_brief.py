@@ -80,7 +80,9 @@ async def ensure_market_context(container: Container) -> None:
 async def generate_for(container: Container, users: Sequence[User], now: datetime | None = None) -> int:
     """Build briefs for `users`. Returns how many were built."""
     now = now or datetime.now(UTC)
-    writer: BriefWriter = LLMWriter(container.llm) if container.llm is not None else TemplateWriter()
+    writer: BriefWriter = (
+        LLMWriter(container.brief_llm) if container.brief_llm is not None else TemplateWriter()
+    )
     built = 0
     await ensure_market_context(container)
     async with container.session_factory() as session:

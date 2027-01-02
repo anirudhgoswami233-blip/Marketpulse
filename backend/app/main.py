@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import (
     alerts,
+    ask,
     auth,
     email,
     internal,
@@ -99,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(world.router)
     app.include_router(internal.router)
     app.include_router(email.router)
+    app.include_router(ask.router)
 
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:

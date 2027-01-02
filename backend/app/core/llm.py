@@ -1,8 +1,8 @@
 """Thin async client for the optional LLM features (Anthropic Messages API over httpx — no SDK dependency).
 
-Used only when `LLM_API_KEY` is set, and strictly as an enhancement: callers must fall back to the
-deterministic path (templates, keyword classifier) when it's absent or a call fails. The API key travels in
-a header, never a URL or log.
+Used only when a feature's own switch is on (`LLM_BRIEF_ENABLED`, `LLM_NEWS_ENABLED`), and strictly as an
+enhancement: callers must fall back to the deterministic path (templates, keyword classifier) when it's absent
+or a call fails. The API key travels in a header, never a URL or log.
 """
 
 from __future__ import annotations

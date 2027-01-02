@@ -2,7 +2,7 @@
 
 Budget-safe: every uncached headline in a request is classified in a single LLM call, and each result is
 cached per headline (24h) so it's reused across requests. Grounded in the headline text; descriptive only,
-never advice. Callers fall back to the keyword classifier (`news_impact`) when `LLM_API_KEY` is unset or a
+never advice. Callers fall back to the keyword classifier (`news_impact`) when `LLM_NEWS_ENABLED` is off or a
 call fails or returns anything unexpected.
 """
 

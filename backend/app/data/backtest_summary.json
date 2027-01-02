@@ -1,0 +1,12 @@
+{
+  "verdict": "FAIL",
+  "engine_version": "v1",
+  "first_year": 2014,
+  "last_year": 2025,
+  "run_on": "2026-12-31",
+  "total_return": {
+    "strategy": 1.6438619523327977,
+    "scaled equal mix": 3.6015273327993107,
+    "SPY": 3.5541185354545117
+  }
+}

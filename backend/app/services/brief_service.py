@@ -2,7 +2,7 @@
 
 Signals are computed once per symbol (shared across users) by the caller, at background priority, before
 briefs are built. Building a brief makes no market-data calls; the optional LLM prose rewrite (when
-`LLM_API_KEY` is set) is the only external call, and it falls back to the template on any failure.
+`LLM_BRIEF_ENABLED` is on) is the only external call, and it falls back to the template on any failure.
 """
 
 from __future__ import annotations
@@ -179,7 +179,6 @@ BRIEF_SYSTEM = (
 def _llm_prompt(context: BriefContext) -> str:
     lines = [
         f"Date: {context.brief_date:%A, %d %B %Y}",
-        f"Reader: {context.user.display_name}",
         "",
         "Overnight (regional ETF proxies):",
     ]

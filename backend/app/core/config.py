@@ -2,6 +2,7 @@ import re
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import SecretStr, field_validator
@@ -40,9 +41,24 @@ class Settings(BaseSettings):
     finnhub_api_key: SecretStr | None = None
     twelvedata_api_key: SecretStr | None = None
     fred_api_key: SecretStr | None = None
+    # Anthropic. A key alone turns nothing on: each AI feature has its own switch below. Haiku is cheapest.
     llm_api_key: SecretStr | None = None
-    # Anthropic model for the optional LLM features (brief prose, news enrichment). Haiku is cheapest.
     llm_model: str = "claude-haiku-5-5"
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+    # These two send provider data (headlines, prices in signal reasons) to the AI. Check the data providers'
+    # terms first: see "Ask MarketPulse" in DEPLOY.md.
+    llm_brief_enabled: bool = False
+    llm_news_enabled: bool = False
+    # Who writes answers on /ask. Empty means facts only.
+    ask_ai_provider: Literal["", "claude", "groq"] = ""
+    # AI answers a day (UTC), counted in Redis, and a minute (Groq allows about 8,000 tokens a minute).
+    ask_ai_max_per_user: int = 5
+    ask_ai_max_per_day: int = 80
+    ask_ai_max_per_minute: int = 3
+    # Questions of any kind, per user: each can cost a few data-provider calls.
+    ask_max_per_user: int = 30
+    ask_window_s: int = 3600
 
     database_url: str = f"sqlite+aiosqlite:///{(BACKEND_DIR / 'marketpulse.db').as_posix()}"
     # Empty means: use the in-process cache and rate limiter (single-process dev only).
@@ -123,6 +139,11 @@ class Settings(BaseSettings):
     # Set by Render on every deploy; tells Sentry which version an error came from.
     render_git_commit: str = ""
 
+    @field_validator("ask_ai_provider", mode="before")
+    @classmethod
+    def _normalize_provider(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
     @field_validator("database_url")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:
@@ -144,6 +165,7 @@ class Settings(BaseSettings):
             self.twelvedata_api_key,
             self.fred_api_key,
             self.llm_api_key,
+            self.groq_api_key,
             self.jwt_secret,
             self.cron_secret,
             self.smtp_password,

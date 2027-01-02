@@ -131,3 +131,11 @@ def forex_config() -> ForexConfig:
         extra_pairs=tuple(ExtraPair(**p) for p in raw["extra_pairs"]),
         unpriced_assets=tuple((a["code"], a["name"]) for a in raw.get("unpriced_assets", [])),
     )
+
+
+@lru_cache
+def backtest_summary() -> dict[str, Any]:
+    """The totals of our backtest. A copy, because only `backend/` is deployed: a test compares it with
+    docs/backtest-results.json."""
+    summary: dict[str, Any] = _load("backtest_summary.json")
+    return summary

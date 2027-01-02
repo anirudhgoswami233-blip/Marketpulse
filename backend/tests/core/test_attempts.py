@@ -53,7 +53,9 @@ async def test_an_attempt_refused_by_one_limit_counts_against_none(attempts: Att
 async def test_refund_and_clear(attempts: AttemptLimiter) -> None:
     only = limit(1)
     await attempts.refund([only])  # nothing to give back: must not go below zero
+    assert await attempts.used(only) == 0
     assert await attempts.reserve([only])
+    assert await attempts.used(only) == 1
     assert not await attempts.reserve([only])
     await attempts.refund([only])
     assert await attempts.reserve([only])

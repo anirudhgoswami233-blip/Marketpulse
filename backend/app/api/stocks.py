@@ -98,7 +98,7 @@ async def news(symbol: SymbolDep, container: ContainerDep, session: SessionDep) 
         container.providers.history,
         container.cache,
         symbol,
-        llm=container.llm,
+        llm=container.news_llm,
     )
 
 

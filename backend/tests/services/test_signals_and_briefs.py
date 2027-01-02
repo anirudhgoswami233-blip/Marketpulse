@@ -127,6 +127,15 @@ async def test_llm_writer_rewrites_and_keeps_disclaimer(respx_mock: "respx.MockR
     assert DISCLAIMER in written.text  # appended when the model omits it
 
 
+async def test_llm_writer_never_sends_who_the_reader_is(respx_mock: "respx.MockRouter") -> None:
+    route = respx_mock.post(ANTHROPIC_URL).respond(json={"content": [{"type": "text", "text": "Brief."}]})
+    ctx = _brief_context()
+    ctx.user.display_name, ctx.user.email = "Somebody Private", "private@example.test"
+    await brief_service.LLMWriter(LLMClient(httpx.AsyncClient(), "k", "m")).write(ctx)
+    sent = route.calls.last.request.content.decode()
+    assert "Somebody" not in sent and "private@" not in sent
+
+
 async def test_llm_writer_falls_back_to_template_on_error(respx_mock: "respx.MockRouter") -> None:
     respx_mock.post(ANTHROPIC_URL).respond(500, json={})
     client = LLMClient(httpx.AsyncClient(), "k", "claude-haiku-5-5")
