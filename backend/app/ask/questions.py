@@ -14,7 +14,7 @@ QUESTION_LENGTH = 300
 
 _TOPICS: dict[Topic, str] = {
     Topic.BACKTEST: (
-        r"back-?\s?test|track record|historical(?:ly)? test|beat the market|past performance"
+        r"back-?\s?test|track record|historical(?:ly)? test|beat the market|past performance|signal rules"
         r"|(?:signals?|rules?|strategy|ratings?)\b.{0,30}\b(?:work(?:ed|s)?|accurate|reliable|perform(?:ed)?"
         r"|pass(?:ed)?|fail(?:ed)?|return(?:ed)?|trust(?:ed|worthy)?|tested)\b"
         r"|(?:accurate|reliable|good|trust|test(?:ed)?)\b.{0,30}\b(?:signals|signal rules|rules)\b"
