@@ -628,3 +628,43 @@ export interface IpoWeek {
   as_of: IsoDateTime;
   stale: boolean;
 }
+
+export interface AskStatus {
+  /** The AI provider that writes answers, or null while answers are facts only. */
+  provider: string | null;
+  /** The topics whose questions go to the provider. */
+  topics: string[];
+  remaining: number | null;
+  daily_limit: number | null;
+  disclaimer: string;
+}
+
+export interface AskStock {
+  symbol: string;
+  display_symbol: string;
+  description: string;
+  exchange: string;
+}
+
+export interface AskFact {
+  number: number;
+  topic: string;
+  text: string;
+  source: string;
+  as_of: IsoDateTime;
+  stale: boolean;
+}
+
+export interface AskAnswer {
+  outcome: string;
+  note: string | null;
+  stock: AskStock | null;
+  candidates: AskStock[];
+  /** Written by an AI. Show it as plain text only. */
+  answer: { text: string; facts: number[] }[];
+  written_by: string | null;
+  facts: AskFact[];
+  missing: string[];
+  remaining: number | null;
+  disclaimer: string;
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { AskPanel } from "@/components/ask/AskPanel";
 import { Disclaimer, SignalCard } from "@/components/signals/SignalCard";
 import { PriceChart } from "@/components/stock/PriceChart";
 import { AnalystRatings, EarningsHistory, PeersList } from "@/components/stock/StockAnalysis";
@@ -107,6 +108,14 @@ async function StockContent({ params }: { params: PageProps<"/stock/[symbol]">["
               </EmptyState>
             )}
           </Card>
+
+          {stock.price_available && (
+            <Card title={`Ask about ${stock.display_symbol}`}>
+              <AskPanel
+                stock={{ symbol: stock.symbol, display_symbol: stock.display_symbol, exchange: stock.exchange }}
+              />
+            </Card>
+          )}
 
           {isCompany ? (
             <>

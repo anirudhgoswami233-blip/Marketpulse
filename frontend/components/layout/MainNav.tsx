@@ -24,6 +24,7 @@ export const NAV_GROUPS: { label: string; links: { href: string; label: string }
       { href: "/alerts", label: "Alerts" },
       { href: "/brief", label: "Brief" },
       { href: "/signals", label: "Signals" },
+      { href: "/ask", label: "Ask" },
     ],
   },
 ];
