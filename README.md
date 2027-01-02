@@ -71,6 +71,12 @@ holdings, and settings for brief time, timezone and email delivery.
 Every signal is stored with the price at the time, so you can see how past labels performed — average return
 and hit-rate at 1, 5 and 20 days — alongside the recent signals and their reasons.
 
+### Ask — `/ask` *(sign-in)*
+
+Type a question about a stock or our backtest and get the facts that answer it, each with its source and time. The same
+box is on every stock page. It refuses buy or sell questions and predictions. An AI can write a short, checked answer
+on top, but that's off by default: see [docs/ask.md](docs/ask.md).
+
 ### Backtest — `/backtest`
 The saved result of testing the signal rules on 2014–2025 prices, and what the test can't tell you. See
 [Backtest](#backtest).
@@ -235,6 +241,7 @@ backend/app/
   core/       config, security, logging, rate limiter, cache
   providers/  base.py (interface), finnhub.py, fred.py, fallback/twelvedata.py, registry.py
   services/   business logic (markets, quotes, forex, history, macro, calendar, portfolio, brief, …)
+  ask/        Ask MarketPulse: reads the question, lists facts, checks AI answers (pure)
   signals/    pure indicator math, scoring engine, news sentiment, performance
   backtest/   historical test of the signal rules (run by hand from scripts/, never by the app)
   jobs/       APScheduler jobs + scheduler/runner (market snapshot, forex, daily brief, signal outcomes)
@@ -242,7 +249,7 @@ backend/app/
   models/ schemas/   SQLAlchemy models · Pydantic request/response schemas
 frontend/
   app/        routes · components/ (by feature + ui/) · lib/ (api client, cached.ts, hooks, formatters) · types/
-docs/         screenshots/ · backtesting.md (method and result) · finnhub-endpoints.md (free-tier check) ·
+docs/         screenshots/ · backtesting.md (method and result) · ask.md (Ask MarketPulse) · finnhub-endpoints.md (free-tier check) ·
               progress.md (phase notes and decisions)
 ```
 

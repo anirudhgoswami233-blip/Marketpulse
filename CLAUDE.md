@@ -21,6 +21,7 @@ backend/
       fallback/     # approved fallbacks only — twelvedata.py (price history + forex rates)
       registry.py   # maps each capability to a provider; services never name a vendor
     services/       # business logic (markets, portfolio, brief)
+    ask/            # Ask MarketPulse: question matching, facts, prompt and answer check (pure)
     signals/        # indicator math + scoring engine (pure functions)
     backtest/       # historical test of the signal rules (pure; rules and pass mark in docs/backtesting.md)
     models/         # SQLAlchemy models
@@ -47,6 +48,7 @@ cd backend && .venv/Scripts/alembic upgrade head
 cd backend && .venv/Scripts/python scripts/check_finnhub_endpoints.py
 cd backend && .venv/Scripts/python scripts/seed_symbols.py
 cd backend && .venv/Scripts/python scripts/check_backtest_prices.py   # report on the local backtest price files
+cd backend && .venv/Scripts/python scripts/evaluate_ask.py   # Ask MarketPulse with a fake model; updates docs/ask-evaluation-fake-model.md
 # frontend (copy .env.example to .env.local first)
 cd frontend && npm install
 cd frontend && npm run dev
@@ -93,10 +95,19 @@ Update this section if commands change.
   and brief show only headlines that `references_symbol` (related-symbols tag, else the company name in the
   headline), so "news that moved *your* stocks" isn't a provider's tangential cross-posts. Reactions are
   best-effort (US equities only) and never break the news list. Stays within the `/stocks/{symbol}/news`
-  call budget. When `LLM_API_KEY` is set, `services/news_ai.py` optionally enriches the stock-news
+  call budget. When `LLM_NEWS_ENABLED` is on, `services/news_ai.py` optionally enriches the stock-news
   classification (category/materiality + a one-line "why") via one batched, per-headline-cached Anthropic
   call, falling back to the keyword classifier on any failure. The Daily Brief prose is likewise rewritten
-  by the LLM when configured (`brief_service.LLMWriter`), else the template.
+  by the LLM when switched on (`brief_service.LLMWriter`), else the template. Each needs its own switch
+  (`LLM_NEWS_ENABLED`, `LLM_BRIEF_ENABLED`) besides the key, and both stay off: they send vendor data to an AI.
+- **Ask MarketPulse** (`app/ask/` pure, `services/ask_service.py`, `core/answer_model.py`, `/ask`; docs/ask.md): code picks
+  numbered facts from the cached services; an AI may write a short answer, off unless `ASK_AI_PROVIDER` is set (a key
+  alone turns nothing on). Only sources in `AI_ALLOWED_SOURCES` may be sent: Finnhub's and Twelve Data's terms forbid
+  sending their data on, so that's just our backtest totals. Never widen it without written permission. `ask/answers.py`
+  rejects a whole answer on any doubt; never loosen it to let an answer through, and bump `PROMPT_VERSION` when the
+  prompt or checks change. Never log question text, send user data, or render AI text as HTML, Markdown or links. While AI
+  is off, nothing on the page may mention it. Fact wording is part of the check: after changing it, a case or a check, run
+  `scripts/evaluate_ask.py` (fake model) and commit its report. Real runs are started by hand, never in CI.
 - **Forex & metals:** routed by exchange (`OANDA`, `FX`) through `ProviderRegistry.quotes_for()` to Twelve Data.
   The /forex board fetches only `base_pairs` (data/forex.json) and derives every cross, and stock-page quotes
   for those pairs come from the board snapshot when fresh (`quote_service.get_symbol_quote`). Twelve Data
@@ -105,7 +116,7 @@ Update this section if commands change.
 
 ## Secrets & config
 - All keys live in `.env` (gitignored). Keep `.env.example` updated with every new variable.
-- Vars: `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `FRED_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CRON_SECRET`, `PROXY_SHARED_SECRET` (also on Vercel, server-only), `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, `ENV`, optional `SENTRY_DSN` (Vercel: `NEXT_PUBLIC_SENTRY_DSN`), `LLM_API_KEY` (+ `LLM_MODEL`, Anthropic; brief prose + news enrichment, keyword/template fallback), `SMTP_*` (+ `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS`, both required for email), `MIN_SIGNUP_AGE`. Frontend: `NEXT_PUBLIC_API_BASE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_STREAM_BASE_URL`.
+- Vars: `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `FRED_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CRON_SECRET`, `PROXY_SHARED_SECRET` (also on Vercel, server-only), `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, `ENV`, optional `SENTRY_DSN` (Vercel: `NEXT_PUBLIC_SENTRY_DSN`), `LLM_API_KEY` (+ `LLM_MODEL`, Anthropic), `GROQ_API_KEY` (+ `GROQ_MODEL`), and the AI switches `ASK_AI_PROVIDER`, `LLM_BRIEF_ENABLED`, `LLM_NEWS_ENABLED`, `SMTP_*` (+ `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS`, both required for email), `MIN_SIGNUP_AGE`. Frontend: `NEXT_PUBLIC_API_BASE_URL`, `API_BASE_URL`, `NEXT_PUBLIC_STREAM_BASE_URL`.
 - **Deployment** (DEPLOY.md, render.yaml): Vercel proxies `/api/v1/*` to Render (`NEXT_PUBLIC_API_BASE_URL=/`) so the refresh cookie stays first-party; SSE goes direct. Migrations run in Render's start command. Render's free tier sleeps, so `.github/workflows/scheduled-jobs.yml` calls `/api/v1/internal/jobs/run` (Bearer `CRON_SECRET`) hourly; jobs run through `jobs/runner.run_exclusive`, shared with the in-process scheduler so they never overlap.
 - **Compliance:** signup requires a date of birth and is refused under `MIN_SIGNUP_AGE` (13, COPPA) with code
   `age_restricted`; the date is checked in `auth_service.validate_age` and in the form (`lib/age.ts`) and is

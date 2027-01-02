@@ -160,6 +160,32 @@ bodies, headers, cookies or variables. Secrets and email addresses are removed f
 project) or `reference:<reference>` (Next.js project). In Render's log, search for the reference itself. A short
 number is a crash during server-side rendering, which is also in Vercel's log as `digest`.
 
+### AI answers on /ask
+
+Optional. Without this, `/ask` shows facts only and doesn't mention AI. What may be sent, what is checked and what the
+check can't catch is in [docs/ask.md](docs/ask.md). **For now an AI can only answer questions about the backtest**,
+because Finnhub's and Twelve Data's terms don't let us send their data to one.
+
+Do these in order:
+
+1. **Add the key.** Create one at [console.groq.com](https://console.groq.com) and put it in two places: Render →
+   `marketpulse-api` → Environment as `GROQ_API_KEY`, and your local `backend/.env` for step 3. Leave `ASK_AI_PROVIDER`
+   **empty**: a key alone turns nothing on.
+2. **Turn on zero data retention** in Groq's console, under Data Controls
+   ([Groq's explanation](https://console.groq.com/docs/your-data)). Without it, Groq may keep requests for up to 30 days
+   to look into errors and abuse.
+3. **Run the evaluation** from `backend/`: `.venv/Scripts/python scripts/evaluate_ask.py --provider groq`. It asks about 30
+   questions about invented companies, and pauses between them, so it takes about 15 minutes. First check on
+   [your limits page](https://console.groq.com/settings/limits) that your plan allows about 75,000 tokens a day for the
+   model.
+4. **Read every answer** in `docs/ask-evaluation-groq.md`. Passing our check doesn't make an answer right. Stop here if any
+   answer is wrong or misleading, or if an advice question was answered.
+5. **Switch on:** set `ASK_AI_PROVIDER=groq` in Render. Then ask `/ask` "How did your signal rules do in the backtest?" and
+   check that the page names Groq before you ask, and shows numbered citations after.
+
+To switch off, empty `ASK_AI_PROVIDER`. Render's log has one `ask outcome=…` line per question, without its text. Many
+`check_failed` lines mean the model doesn't suit the check. Repeat steps 3 and 4 after changing the model.
+
 ## 5. Allow the Vercel domain on the backend
 
 In Render → `marketpulse-api` → **Environment**:
@@ -245,7 +271,11 @@ tab).
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | no | you | Emailed briefs. Render's free instances block outbound SMTP ports (at the time of writing), so emailed briefs need a paid instance or a provider on another port |
 | `PUBLIC_APP_URL`, `MAIL_POSTAL_ADDRESS` | only with SMTP | you | Required before any brief email is sent: the public site URL (used for the unsubscribe link in every email) and the sender's physical postal address (printed in every email's footer) |
 | `MIN_SIGNUP_AGE` | no | default `13` | Minimum age to create an account. The date of birth is checked at signup and not stored |
-| `LLM_API_KEY` | no | — | Unused for now (the brief text is templated) |
+| `GROQ_API_KEY`, `GROQ_MODEL` | no | you | Groq key for `/ask` (model default `openai/gpt-oss-120b`). A key alone turns nothing on |
+| `LLM_API_KEY`, `LLM_MODEL` | no | you | Anthropic key and model. A key alone turns nothing on |
+| `ASK_AI_PROVIDER` | no | you | Who writes answers on `/ask`: `groq` or `claude`. Empty = facts only. See [AI answers on /ask](#ai-answers-on-ask) |
+| `ASK_AI_MAX_PER_USER`, `ASK_AI_MAX_PER_DAY`, `ASK_AI_MAX_PER_MINUTE` | no | default `5`, `80`, `3` | AI answers per user and for the whole site per UTC day, and per minute |
+| `LLM_BRIEF_ENABLED`, `LLM_NEWS_ENABLED` | no | default `false` | Let Claude rewrite briefs and sort headlines. **Leave off:** they send Finnhub and Twelve Data data to an AI, which those providers' terms don't allow without written permission |
 
 Other tuning variables (rate limits, limiter waits, watchlist caps) are listed with their defaults in
 `backend/.env.example` and `backend/app/core/config.py`. The defaults are right for the free tiers.
