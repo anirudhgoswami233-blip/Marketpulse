@@ -54,6 +54,13 @@ describe("AskPanel", () => {
     expect(calls.every((c) => !c.path.startsWith("/api/v1/ask"))).toBe(true);
   });
 
+  it("dates the backtest without inventing a time of day", async () => {
+    const fact = { ...FACTS.facts[0], topic: "backtest", source: "MarketPulse backtest", as_of: "2026-12-31T00:00:00Z" };
+    setup(OFF, { ...FACTS, stock: null, facts: [fact] });
+    await ask("How did the backtest do?");
+    expect(await screen.findByText("MarketPulse backtest · test run on Dec 31, 2026")).toBeTruthy();
+  });
+
   it("shows facts with their source, time and disclaimer, and never mentions AI while it's off", async () => {
     const { calls, view } = setup(OFF, FACTS, AAPL);
     await ask("What is the price?");

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { LocalTime } from "@/components/ui/status";
+import { formatDate } from "@/lib/format";
 import type { AskAnswer, AskStock } from "@/types/api";
 
 /** The facts, with the AI's sentences above them if there are any. All of it is plain text, never HTML or links. */
@@ -44,7 +45,15 @@ export function AskResult({ answer, candidate }: { answer: AskAnswer; candidate:
                 <div className="min-w-0">
                   <p className="tabular break-words text-primary">{fact.text}</p>
                   <p className="text-xs text-muted">
-                    {fact.source} · data as of <LocalTime iso={fact.as_of} withDate />
+                    {fact.source} ·{" "}
+                    {fact.topic === "backtest" ? (
+                      // The test has a date but no time of day.
+                      <>test run on {formatDate(fact.as_of.slice(0, 10))}</>
+                    ) : (
+                      <>
+                        data as of <LocalTime iso={fact.as_of} withDate />
+                      </>
+                    )}
                     {fact.stale && " · newer data is temporarily unavailable"}
                   </p>
                 </div>
